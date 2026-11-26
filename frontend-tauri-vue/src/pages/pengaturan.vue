@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import http, { ambilUrlApi, aturUrlApi } from '@/services/api'
 import { gantiPassword } from '@/stores/auth'
 import { muatSekolah, sekolah, simpanSekolah, urlGambar } from '@/stores/sekolah'
@@ -35,6 +35,13 @@ const pesanBerhasil = ref('')
 const pesanError = ref('')
 const kesalahan = ref({})
 const kesalahanSandi = ref({})
+const infoServer = ref(null)
+const pesanSalin = ref('')
+
+// Alamat LAN tambahan saat komputer punya lebih dari satu adapter jaringan.
+const alamatLain = computed(() =>
+  (infoServer.value?.alamat_lan_semua || []).filter(alamat => alamat !== infoServer.value?.alamat_lan),
+)
 
 const fieldTeks = [
   { key: 'nama_pemda', label: 'Nama pemda' },
@@ -131,11 +138,29 @@ function simpanAlamat() {
   pesanBerhasil.value = 'Alamat API disimpan. Muat ulang aplikasi untuk memakainya.'
 }
 
+async function salinAlamat(teks) {
+  if (!teks) return
+  try {
+    await navigator.clipboard.writeText(teks)
+    pesanSalin.value = 'Alamat disalin ke papan klip.'
+    setTimeout(() => { pesanSalin.value = '' }, 2500)
+  } catch {
+    pesanSalin.value = 'Tidak dapat menyalin otomatis; salin alamat secara manual.'
+  }
+}
+
 onMounted(async () => {
   try {
     isiForm(await muatSekolah())
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal memuat pengaturan sekolah.'
+  }
+
+  try {
+    const respon = await http.get('/server-info')
+    infoServer.value = respon.data.data
+  } catch {
+    infoServer.value = null
   }
 })
 </script>
@@ -313,13 +338,84 @@ onMounted(async () => {
       </VCol>
     </VRow>
 
-    <!-- Alamat API -->
+    <!-- Alamat API & akses LAN -->
     <VCard>
       <VCardText>
         <h2 class="text-base font-weight-bold mb-2">Alamat API &amp; akses LAN</h2>
         <p class="text-body-2 text-medium-emphasis mb-4">
-          Perangkat lain di jaringan sekolah dapat membuka aplikasi lewat alamat server yang dipakai komputer host.
+          Perangkat lain di jaringan sekolah dapat membuka aplikasi lewat alamat server komputer host.
+          Hanya komputer host yang memakai aplikasi Tauri; perangkat lain cukup memakai browser.
         </p>
+
+        <VAlert
+          v-if="infoServer?.alamat_lan"
+          type="info"
+          variant="tonal"
+          class="mb-4"
+        >
+          <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between gap-3">
+            <div>
+              <div class="text-caption text-medium-emphasis">Alamat untuk perangkat lain (LAN)</div>
+              <div class="text-subtitle-1 font-weight-bold">{{ infoServer.alamat_lan }}</div>
+            </div>
+            <VBtn
+              size="small"
+              variant="tonal"
+              prepend-icon="bx-copy"
+              @click="salinAlamat(infoServer.alamat_lan)"
+            >
+              Salin
+            </VBtn>
+          </div>
+        </VAlert>
+
+        <VAlert
+          v-else
+          type="warning"
+          variant="tonal"
+          class="mb-4"
+        >
+          Alamat LAN belum terdeteksi. Pastikan komputer terhubung ke Wi-Fi/LAN sekolah dan
+          Windows Firewall mengizinkan aplikasi ini pada <strong>jaringan privat</strong>.
+        </VAlert>
+
+        <div
+          v-if="alamatLain.length"
+          class="mb-4"
+        >
+          <div class="text-caption text-medium-emphasis mb-1">
+            Alamat lain yang terdeteksi (pilih yang sesuai jaringan sekolah):
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <VChip
+              v-for="alamat in alamatLain"
+              :key="alamat"
+              size="small"
+              variant="tonal"
+              prepend-icon="bx-copy"
+              @click="salinAlamat(alamat)"
+            >
+              {{ alamat }}
+            </VChip>
+          </div>
+        </div>
+
+        <ol class="text-body-2 text-medium-emphasis ps-5 mb-4">
+          <li>Buka aplikasi ini di komputer host.</li>
+          <li>Saat Windows Firewall bertanya, centang <strong>Jaringan privat</strong> lalu Izinkan.</li>
+          <li>Di perangkat lain, buka browser dan ketik alamat LAN di atas.</li>
+        </ol>
+
+        <VAlert
+          v-if="pesanSalin"
+          type="success"
+          variant="tonal"
+          density="compact"
+          class="mb-4"
+        >
+          {{ pesanSalin }}
+        </VAlert>
+
         <div class="d-flex flex-wrap gap-2">
           <VTextField
             v-model="alamatApi"
@@ -336,6 +432,9 @@ onMounted(async () => {
             Simpan Alamat API
           </VBtn>
         </div>
+        <p class="text-caption text-medium-emphasis mt-3 mb-0">
+          Catatan firewall: {{ infoServer?.catatan_firewall || 'Pilih jaringan privat saat dialog Windows Firewall muncul.' }}
+        </p>
       </VCardText>
     </VCard>
   </div>

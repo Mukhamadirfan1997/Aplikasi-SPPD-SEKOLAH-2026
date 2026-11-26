@@ -13,6 +13,7 @@ declare module 'vue' {
     DialogEkspor: typeof import('./src/components/DialogEkspor.vue')['default']
     ErrorHeader: typeof import('./src/components/ErrorHeader.vue')['default']
     FormPegawai: typeof import('./src/components/FormPegawai.vue')['default']
+    MenyiapkanAplikasi: typeof import('./src/components/MenyiapkanAplikasi.vue')['default']
     MoreBtn: typeof import('./src/@core/components/MoreBtn.vue')['default']
     PilihPegawaiTugas: typeof import('./src/components/PilihPegawaiTugas.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

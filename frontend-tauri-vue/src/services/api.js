@@ -5,11 +5,12 @@ const KUNCI_PENGGUNA = 'sppd_pengguna';
 const KUNCI_URL_API = 'sppd_api_url';
 
 /**
- * Alamat API diambil dari pengaturan lokal, lalu .env, lalu relatif /api.
- * Tidak ada alamat localhost yang ditanam di dalam kode.
+ * Alamat API diambil dari pengaturan lokal, lalu alamat runtime Tauri,
+ * lalu .env, lalu relatif /api. Tidak ada alamat localhost yang ditanam.
  */
 export function ambilUrlApi() {
-    return localStorage.getItem(KUNCI_URL_API) || import.meta.env.VITE_API_URL || '/api';
+    const runtime = typeof window !== 'undefined' ? window.__SPPD_API_URL__ : ''
+    return localStorage.getItem(KUNCI_URL_API) || runtime || import.meta.env.VITE_API_URL || '/api';
 }
 
 /**
@@ -75,19 +76,33 @@ http.interceptors.response.use(
 );
 
 /**
- * Unduh berkas dari endpoint yang memerlukan token (template, backup, dan sejenisnya).
+ * Simpan blob yang sudah diterima menjadi berkas unduhan.
  */
-export async function unduhBerkas(path, namaBerkas = '') {
-    const respon = await http.get(path, { responseType: 'blob' });
-    const dariHeader = /filename="?([^";]+)"?/i.exec(respon.headers['content-disposition'] || '')?.[1];
-    const url = URL.createObjectURL(respon.data);
+export function simpanBlob(data, namaBerkas = 'unduhan') {
+    const url = URL.createObjectURL(data);
     const tautan = document.createElement('a');
     tautan.href = url;
-    tautan.download = namaBerkas || dariHeader || 'unduhan';
+    tautan.download = namaBerkas;
     document.body.appendChild(tautan);
     tautan.click();
     tautan.remove();
     URL.revokeObjectURL(url);
+}
+
+/**
+ * Unduh berkas dari endpoint yang memerlukan token (template, backup, dll).
+ * Opsi menerima `metode`, `data`, dan konfigurasi axios lain.
+ */
+export async function unduhBerkas(path, namaBerkas = '', opsi = {}) {
+    const { metode = 'get', ...konfigurasi } = opsi;
+    const respon = await http.request({
+        url: path,
+        method: metode,
+        responseType: 'blob',
+        ...konfigurasi,
+    });
+    const dariHeader = /filename="?([^";]+)"?/i.exec(respon.headers['content-disposition'] || '')?.[1];
+    simpanBlob(respon.data, namaBerkas || dariHeader || 'unduhan');
 }
 
 export { KUNCI_TOKEN, KUNCI_PENGGUNA, KUNCI_URL_API };

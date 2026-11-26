@@ -1,59 +1,133 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SPPD Sekolah
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi Surat Tugas, SPPD, dan Laporan Perjalanan Dinas untuk sekolah. Backend Laravel 12 + SQLite,
+frontend Vue 3 (Vuetify/Sneat), dan pembungkus desktop **Tauri v2** dengan **PHP portable** sebagai sidecar.
+Komputer host menjalankan aplikasi Tauri; perangkat lain di jaringan sekolah cukup membuka browser.
 
-## About Laravel
+## Fitur utama
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Surat Tugas dengan banyak pegawai dan tugas per orang, SPPD kolektif per tujuan, laporan perjalanan.
+- Cetak F4/Folio, ekspor **PDF** (mPDF) dan **Word .docx** (PhpWord) dari template yang sama.
+- Cadangan satu berkas `.zip` berisi database SQLite, logo/stempel, dan `info.json`; pemulihan dengan
+  cadangan otomatis sebelum menimpa data.
+- Akses LAN: alamat host ditampilkan di halaman **Pengaturan**, termasuk petunjuk Windows Firewall.
+- Data pengguna disimpan di **AppData**, bukan folder instalasi, sehingga aman saat pembaruan/reinstall.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Kebutuhan pengembangan
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.2 x64 dengan ekstensi `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `fileinfo`, `zip`, `xml`, `gd`
+- Composer, Node.js 20+, Rust (toolchain MSVC) + WebView2 untuk build Tauri
+- Windows 10/11 x64 (target installer)
 
-## Learning Laravel
+## Menjalankan saat pengembangan
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+```powershell
+composer install
+copy .env.example .env
+php artisan key:generate
+php artisan migrate --force
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+# Terminal 1 - backend
+php artisan serve --host=127.0.0.1 --port=8000
 
-## Laravel Sponsors
+# Terminal 2 - frontend (hot reload)
+cd frontend-tauri-vue
+npm install
+npm run dev
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+Build frontend untuk mode produksi/LAN:
 
-### Premium Partners
+```powershell
+cd frontend-tauri-vue
+npm run build        # hasil ke ../public/app, disajikan Laravel di /app/
+```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+## Build installer Windows (Tauri v2)
 
-## Contributing
+```powershell
+cd frontend-tauri-vue
+npm install
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+# 1) Siapkan PHP portable 8.2.x + salinan Laravel ke src-tauri/resources
+npm run siapkan-sidecar
 
-## Code of Conduct
+# 2) Build aplikasi + installer NSIS
+npm run tauri build
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Hasil:
 
-## Security Vulnerabilities
+```text
+frontend-tauri-vue/src-tauri/target/release/sppd-sekolah.exe
+frontend-tauri-vue/src-tauri/target/release/bundle/nsis/SPPD Sekolah_1.0.0_x64-setup.exe
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Catatan build:
 
-## License
+- `npm run siapkan-sidecar` mengunduh PHP dari `windows.php.net` (sekali), menyalin `php.ini` produksi,
+  membuat sidecar `binaries/php-x86_64-pc-windows-msvc.exe`, lalu menyalin Laravel tanpa `.env`, `storage`,
+  dan database pengguna. Folder hasil (`.cache`, `binaries`, `resources`, `target`) tidak di-commit.
+- `beforeBuildCommand` pada `tauri.conf.json` menjalankan build frontend lalu menyegarkan salinan Laravel,
+  sehingga aset di installer selalu sama dengan kode terbaru.
+- Installer memakai mode **currentUser** (tidak perlu hak administrator) dengan bahasa Indonesia.
+- Butuh koneksi internet pada build pertama untuk mengunduh PHP dan komponen NSIS.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Lokasi data saat aplikasi terpasang
+
+```text
+%APPDATA%\id.sch.sppd.sekolah\
+  .env                  # APP_KEY unik per instalasi, konfigurasi produksi
+  .skema                # penanda migrasi terakhir yang sudah dijalankan
+  server.json           # port yang dipakai (8000 atau port cadangan)
+  database\database.sqlite
+  storage\app\public\   # logo & stempel
+  storage\app\cadangan\ # cadangan bawaan
+  logs\                 # server.log, php-error.log
+```
+
+Data ini **tidak dihapus** oleh installer saat memperbarui atau memasang ulang. Hapus manual hanya bila
+benar-benar ingin memulai dari nol.
+
+## Cara kerja sidecar
+
+- Saat aplikasi dibuka, Rust menyiapkan `.env` + `APP_KEY`, database kosong, menjalankan `migrate --force`
+  bila skema berubah, lalu menyalakan PHP built-in server satu proses di `0.0.0.0:8000`.
+- Bila port 8000 terpakai, aplikasi memilih port cadangan (8001-8020), menyimpannya di `server.json`,
+  dan menampilkannya di halaman Pengaturan.
+- Frontend menunggu `GET /api/ping` sebelum menampilkan halaman masuk (layar "Menyiapkan aplikasi...").
+- Saat jendela ditutup, proses PHP dimatikan. Bila aplikasi dipaksa tutup/crash, proses PHP yatim
+  dibersihkan otomatis pada start berikutnya.
+- Log server ada di `%APPDATA%\id.sch.sppd.sekolah\logs\server.log` dan dapat dibuka dari layar
+  "Menyiapkan aplikasi...".
+
+## Akses dari perangkat lain (LAN)
+
+1. Buka aplikasi di komputer host.
+2. Saat Windows Firewall bertanya, centang **Jaringan privat** lalu **Izinkan**.
+3. Buka **Pengaturan → Alamat API & akses LAN**, salin alamat `http://IP-HOST:PORT`.
+4. Di perangkat lain, buka alamat tersebut di browser. Hanya host yang memakai aplikasi Tauri.
+
+## Cadangan dan pemulihan
+
+- **Cadangkan** dari halaman *Cadangan Data*. Berkas `.zip` disimpan ke folder pilihan
+  (bawaan `Dokumen\SPPD-Cadangan`) dengan nama `cadangan-sppd_YYYY-MM-DD_HHmm.zip`.
+- **Pulihkan** menerima `.zip` buatan aplikasi ini. Sebelum menimpa, aplikasi membuat
+  `cadangan-otomatis-sebelum-restore_*.zip`, memvalidasi isi dan versi skema, lalu meminta mulai ulang.
+- Cadangan berisi `database.sqlite`, `storage/public/`, dan `info.json` (tanggal, versi aplikasi,
+  versi skema).
+
+## Pengujian cepat
+
+```powershell
+# backend
+php artisan test
+
+# frontend
+cd frontend-tauri-vue
+npm run build
+```
+
+## Lisensi
+
+Kode aplikasi sekolah ini disediakan untuk kebutuhan internal sekolah.

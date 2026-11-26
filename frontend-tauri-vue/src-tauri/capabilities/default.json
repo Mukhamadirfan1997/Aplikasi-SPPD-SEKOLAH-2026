@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Izin aplikasi SPPD Sekolah: dialog simpan/buka berkas dan sidecar PHP.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "shell:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "binaries/php",
+          "sidecar": true,
+          "args": true
+        }
+      ]
+    }
+  ]
+}

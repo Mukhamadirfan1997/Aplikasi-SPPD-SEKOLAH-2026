@@ -15,27 +15,27 @@ class RestoreRequest extends FormRequest
     }
 
     /**
-     * Aturan validasi berkas cadangan SQLite.
+     * Aturan validasi berkas cadangan .zip.
      *
      * @return array<string, mixed>
      */
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'max:51200'],
+            'file' => ['required', 'file', 'max:204800'],
         ];
     }
 
     /**
-     * Validasi tambahan: ekstensi berkas harus .sqlite atau .db.
+     * Validasi tambahan: berkas harus berupa .zip.
      */
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
             $file = $this->file('file');
 
-            if ($file && ! in_array(strtolower($file->getClientOriginalExtension()), ['sqlite', 'db'], true)) {
-                $validator->errors()->add('file', 'Berkas cadangan harus berekstensi .sqlite atau .db.');
+            if ($file && strtolower($file->getClientOriginalExtension()) !== 'zip') {
+                $validator->errors()->add('file', 'Berkas cadangan harus berekstensi .zip.');
             }
         });
     }

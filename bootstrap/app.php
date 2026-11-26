@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
@@ -131,3 +131,16 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
     })->create();
+
+/*
+ * Di PHP built-in server, variabel lingkungan proses tidak selalu masuk ke
+ * $_SERVER, padahal Laravel membaca LARAVEL_STORAGE_PATH dari sana. Tanpa
+ * baris ini folder storage (cache view, session, log) tetap memakai folder
+ * instalasi, bukan AppData. getenv() dipakai agar tetap terbaca di server.
+ */
+$folderStorage = getenv('LARAVEL_STORAGE_PATH');
+if (is_string($folderStorage) && $folderStorage !== '') {
+    $app->useStoragePath($folderStorage);
+}
+
+return $app;

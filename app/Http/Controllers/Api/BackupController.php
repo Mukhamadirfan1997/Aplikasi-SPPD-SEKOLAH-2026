@@ -4,57 +4,124 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RestoreRequest;
+use App\Support\CadanganData;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class BackupController extends Controller
 {
-    /**
-     * Unduh salinan file SQLite saat ini.
-     */
-    public function backup(): \Symfony\Component\HttpFoundation\BinaryFileResponse|JsonResponse
+    public function __construct(private readonly CadanganData $cadangan)
     {
-        $path = database_path('database.sqlite');
-
-        if (! file_exists($path)) {
-            return response()->json([
-                'pesan' => 'File database tidak ditemukan.',
-                'kesalahan' => [],
-            ], 404);
-        }
-
-        return response()->download($path, 'cadangan-'.date('Ymd-His').'.sqlite');
     }
 
     /**
-     * Pulihkan database dari berkas cadangan SQLite.
+     * Buat cadangan .zip.
+     *
+     * Tanpa parameter folder, berkas langsung diunduh (dipakai browser LAN).
+     * Dengan parameter folder (dipilih lewat dialog Tauri), berkas disimpan ke
+     * folder tersebut dan respons berisi lokasinya.
      */
-    public function restore(RestoreRequest $request): JsonResponse
+    public function backup(Request $request): BinaryFileResponse|JsonResponse
     {
-        $file = $request->file('file');
-        $sumber = $file->getRealPath();
+        $folder = $request->input('folder');
+        $simpan = $request->boolean('simpan') || filled($folder);
 
-        $handle = fopen($sumber, 'rb');
-        $header = fread($handle, 16);
-        fclose($handle);
+        try {
+            if ($simpan) {
+                $folder = $this->folderTujuan($folder);
+                $hasil = $this->cadangan->buatZip($folder);
 
-        if ($header !== "SQLite format 3\x00") {
+                return response()->json([
+                    'pesan' => 'Cadangan berhasil dibuat.',
+                    'data' => [
+                        'nama' => $hasil['nama'],
+                        'path' => $hasil['path'],
+                        'ukuran' => $hasil['ukuran'],
+                        'info' => $hasil['info'],
+                    ],
+                ], 201);
+            }
+
+            $hasil = $this->cadangan->buatZip();
+
+            return response()
+                ->download($hasil['path'], $hasil['nama'], ['Content-Type' => 'application/zip'])
+                ->deleteFileAfterSend(true);
+        } catch (RuntimeException $galat) {
             return response()->json([
-                'pesan' => 'Berkas bukan database SQLite yang valid.',
-                'kesalahan' => ['file' => ['Berkas bukan database SQLite yang valid.']],
-            ], 422);
-        }
-
-        $tujuan = database_path('database.sqlite');
-        DB::purge('sqlite');
-
-        if (! copy($sumber, $tujuan)) {
-            return response()->json([
-                'pesan' => 'Gagal memulihkan database.',
+                'pesan' => $galat->getMessage(),
                 'kesalahan' => [],
             ], 500);
         }
+    }
 
-        return response()->json(['pesan' => 'Database berhasil dipulihkan. Silakan muat ulang aplikasi.']);
+    /**
+     * Daftar cadangan terakhir beserta pengingat bila sudah lebih dari 7 hari.
+     */
+    public function daftar(Request $request): JsonResponse
+    {
+        $folder = $request->filled('folder') ? $this->folderTujuan($request->input('folder')) : null;
+        $daftar = $this->cadangan->daftar($folder);
+        $terakhir = $daftar[0]['diubah_pada'] ?? null;
+        $hariSejak = $terakhir ? now()->diffInDays(\Carbon\Carbon::parse($terakhir)) : null;
+
+        return response()->json([
+            'data' => $daftar,
+            'folder_bawaan' => $this->cadangan->folderBawaan(),
+            'terakhir' => $terakhir,
+            'hari_sejak_terakhir' => $hariSejak,
+            'perlu_pengingat' => $hariSejak === null || $hariSejak >= 7,
+        ]);
+    }
+
+    /**
+     * Pulihkan database dan gambar dari cadangan .zip.
+     */
+    public function restore(RestoreRequest $request): JsonResponse
+    {
+        try {
+            $hasil = $this->cadangan->pulihkan($request->file('file')->getRealPath());
+
+            return response()->json([
+                'pesan' => 'Data berhasil dipulihkan. Aplikasi akan dimulai ulang agar perubahan dipakai.',
+                'data' => $hasil,
+            ]);
+        } catch (RuntimeException $galat) {
+            return response()->json([
+                'pesan' => $galat->getMessage(),
+                'kesalahan' => ['file' => [$galat->getMessage()]],
+            ], 422);
+        }
+    }
+
+    /** Folder tujuan yang valid dan dapat ditulisi. */
+    private function folderTujuan(?string $folder): string
+    {
+        $folder = trim((string) $folder);
+
+        if ($folder === '' || str_contains($folder, "\0")) {
+            return $this->cadangan->folderBawaan();
+        }
+
+        if (! preg_match('#^([A-Za-z]:[\\\\/]|/)#', $folder)) {
+            throw new RuntimeException('Folder tujuan cadangan harus berupa jalur lengkap.');
+        }
+
+        $folder = rtrim($folder, '\\/');
+
+        try {
+            File::ensureDirectoryExists($folder);
+        } catch (\Throwable) {
+            throw new RuntimeException('Folder tujuan cadangan tidak dapat dibuat. Pilih folder lain.');
+        }
+
+        if (! is_writable($folder)) {
+            throw new RuntimeException('Folder tujuan cadangan tidak dapat ditulisi. Pilih folder lain.');
+        }
+
+        return $folder;
     }
 }

@@ -150,7 +150,10 @@ Akun tunggal: `nama`, `username` (unik), `password`.
 | GET | `/surat-tugas/{id}/ekspor/pdf?dokumen=surat_tugas,sppd,laporan` | unduh PDF (pilih dokumen) |
 | GET | `/surat-tugas/{id}/ekspor/docx?dokumen=surat_tugas,sppd,laporan` | unduh Word .docx (pilih dokumen) |
 | GET | `/ping` | health check untuk sidecar (tanpa auth) |
-| POST | `/backup`, `/restore` | cadangkan dan pulihkan SQLite |
+| GET/POST | `/backup` | cadangkan ke `.zip` (GET = unduh, POST `{folder}` = simpan ke folder) |
+| GET | `/backup/daftar` | daftar cadangan di folder bawaan/pilihan |
+| POST | `/restore` | pulihkan `.zip` (multipart `file`) dengan cadangan otomatis |
+| GET | `/server-info` | alamat lokal/LAN host + catatan firewall |
 
 Daftar memakai paginasi dan pencarian. Gunakan `FormRequest` dan `API Resource` pada semua endpoint.
 
@@ -292,7 +295,14 @@ Cetak langsung (HTML/CSS di Bagian 8) tetap menjadi tampilan utama. Ekspor dibua
 
 ## 9. Antarmuka (Vue 3)
 
-Halaman: **Login**, **Dashboard** (ringkasan jumlah + panel **Hasil Cetak Terbaru** yang menampilkan pratinjau Surat Tugas/SPPD/Laporan langsung, lengkap dengan tombol "Buka penuh"), **Pegawai** (CRUD + cari), **Surat Tugas** (daftar, buat/ubah, pilih banyak pegawai + isi tugas masing-masing, tombol "Buat SPPD", "Cetak", "Ekspor PDF", "Ekspor Word"), **SPPD** (daftar per Surat Tugas, ubah kolektif, pengikut, cetak), **Laporan** (isi + cetak), **Pengaturan Sekolah** (kop, pejabat, teks default, logo, stempel, alamat LAN), **Cadangan Data**.
+Halaman: **Login**, **Dashboard** (ringkasan jumlah + panel **Data Terbaru**; panel pratinjau iframe sudah dihapus),
+**Pegawai** (CRUD + cari), **Surat Tugas** (daftar, buat/ubah, pilih banyak pegawai + isi tugas masing-masing,
+tombol "Buat SPPD", "Cetak", "Ekspor PDF", "Ekspor Word"), **SPPD** (daftar per Surat Tugas, ubah kolektif,
+pengikut, cetak), **Laporan** (isi + cetak), **Pengaturan Sekolah** (kop, pejabat, teks default, logo, stempel,
+alamat LAN + petunjuk firewall), **Cadangan Data** (cadangkan, pulihkan, daftar, pengingat 7 hari).
+
+Pada instalasi baru, halaman Login menampilkan peringatan **"Daftarkan akun sekarang di komputer ini."**
+sebelum formulir pendaftaran akun pertama.
 
 Panduan UI: kerangka aplikasi memakai **dashboard sidebar modern** dari template **Sneat** (Vuetify 3) — sidebar kiri
 `fixed` (tidak ikut scroll) dengan ikon + menu aktif, header judul dengan **dropdown akun/Keluar di kanan atas**, konten
@@ -770,13 +780,81 @@ harus dibawa ke fase berikutnya. Jika suatu fase belum selesai, tulis status "Be
 - Setelah istirahat, pengguna berkata "lanjut yuk"; perapian Login dianggap diterima dan urutan lanjutan dijalankan:
   server dihentikan, `php artisan migrate:fresh --force` dijalankan, dan `isi-data-demo.ps1` dihapus.
 - Fase 8 selesai pada hari yang sama; tidak perlu menunggu keesokan harinya.
-- Proyek bukan repo git; semua perubahan hanya tersimpan di filesystem (belum ada commit/push).
+- Sebelum Fase 9, repo git diinisialisasi dan seluruh kondisi Fase 1-8 di-commit sebagai titik kembali
+  (`Titik kembali sebelum Fase 9 (backup/restore + Tauri sidecar)`). Perubahan Fase 9 di-commit terpisah.
+
+### Fase 9 — Backup/restore `.zip` & pembungkus Tauri ✅
+
+**Backup/restore (backend).**
+- `app/Support/VersiAplikasi.php` membaca versi aplikasi (`config('app.version')`) dan **versi skema** dari nama
+  berkas migrasi terakhir, sehingga cadangan tahu apakah dibuat oleh versi yang lebih baru.
+- `app/Support/CadanganData.php` menyalin database dengan `VACUUM INTO` (bukan menyalin berkas mentah), lalu
+  membungkus `database.sqlite` + `storage/public` + `info.json` menjadi satu `.zip`. Nama berkas
+  `cadangan-sppd_YYYY-MM-DD_HHmm.zip`; folder bawaan `Dokumen/SPPD-Cadangan`.
+- `POST /api/backup` menyimpan ke folder pilihan pengguna dari dialog Tauri; `GET /api/backup` mengunduh
+  langsung (dipakai browser LAN). `GET /api/backup/daftar` menampilkan daftar cadangan.
+- `POST /api/restore` memvalidasi isi zip, menolak cadangan dengan skema lebih baru, membuat
+  `cadangan-otomatis-sebelum-restore_*.zip`, menutup koneksi database, mengganti berkas, menjalankan
+  `migrate --force` bila perlu, dan meminta mulai ulang. Bila gagal, berkas lama dikembalikan (rollback).
+- `RestoreRequest` hanya menerima `.zip` maksimal 200 MB. Semua endpoint backup/restore tetap
+  `auth:sanctum`.
+- Logo/stempel disajikan lewat route fallback `GET /storage/{jalur}` sehingga tetap tampil walau symlink
+  Windows gagal dibuat.
+
+**Halaman Cadangan Data.** Menu sidebar baru berisi tombol **Cadangkan** dan **Pulihkan**, daftar cadangan,
+peringatan sebelum memulihkan, dan pengingat bila cadangan terakhir lebih dari 7 hari.
+
+**Pembungkus Tauri v2.** Folder `frontend-tauri-vue/src-tauri/` berisi Rust, `tauri.conf.json`,
+`capabilities/default.json`, `php.ini` produksi, dan `siapkan-sidecar.ps1`.
+- PHP **8.2.36 x64** dibundel sebagai `externalBin` (`binaries/php-x86_64-pc-windows-msvc.exe`) dan folder
+  Laravel sebagai resource. Ekstensi `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `fileinfo`, `zip`,
+  `xml`, `gd` aktif; `display_errors=Off`, `memory_limit=512M`, unggahan 200 MB.
+- Saat start: siapkan folder AppData, tulis `.env` + `APP_KEY` acak per instalasi, buat SQLite kosong,
+  jalankan migrasi hanya bila penanda `.skema` berubah, lalu nyalakan **PHP built-in server** (bukan
+  `artisan serve`) satu proses di `0.0.0.0:8000` dengan router Laravel 12.
+- Port 8000 terpakai → coba 8001-8020, simpan pilihan di `server.json`, tampilkan di Pengaturan. Deteksi
+  memakai koneksi + bind karena Windows mengizinkan `0.0.0.0` walau `127.0.0.1` sudah dipakai.
+- Frontend menunggu `GET /api/ping` (layar "Menyiapkan aplikasi...", tombol coba lagi dan buka log).
+  Alamat API runtime diambil dari perintah Rust `status_server` (`window.__SPPD_API_URL__`), tanpa
+  hardcode `localhost`.
+- Saat jendela ditutup, proses PHP dimatikan (`kill` + `taskkill /T /F`). Saat start, `php.pid` dan proses
+  yatim yang memakai folder aplikasi dibersihkan lebih dulu.
+- `bootstrap/app.php` memanggil `useStoragePath()` dari `getenv('LARAVEL_STORAGE_PATH')` karena PHP built-in
+  server tidak selalu menaruh variabel lingkungan di `$_SERVER`; tanpa ini cache view/session tetap menulis
+  ke folder instalasi (sempat menyebabkan PDF gagal dengan pesan "Please provide a valid cache path").
+- Installer **NSIS currentUser**, nama "SPPD Sekolah", ikon dari `public/favicon.svg`, versi 1.0.0,
+  bahasa Indonesia. `beforeBuildCommand` membangun frontend ke `public/app` lalu menyegarkan salinan
+  Laravel agar aset di installer tidak usang.
+
+**Bukti uji.**
+- Backup: `cadangan-sppd_2026-11-26_0606.zip` berisi `database.sqlite`, `info.json`, dan dua gambar
+  `storage/public/gambar/*.png` hasil unggah logo & stempel.
+- Restore valid → membuat `cadangan-otomatis-sebelum-restore_2026-11-26_0606.zip` di `Dokumen/SPPD-Cadangan`.
+  Zip rusak ditolak ("bukan .zip yang valid atau rusak"); cadangan skema `2099_...` ditolak dengan pesan
+  agar memperbarui aplikasi lebih dulu.
+- Installer: `SPPD Sekolah_1.0.0_x64-setup.exe` 86,61 MiB. Dipasang `/S` di komputer tanpa PHP di PATH;
+  aplikasi start, migrasi 14 berkas, `GET /api/ping` 200, proses PHP memakai `%LOCALAPPDATA%\SPPD Sekolah\php.exe`.
+- Data bertahan: akun dibuat, installer dijalankan ulang, `GET /api/register/status` tetap
+  `tersedia=false`, login berhasil.
+- Tutup normal → tidak ada `php.exe` tersisa. Paksa tutup (`taskkill /F`) → proses PHP yatim ada, lalu
+  dibersihkan otomatis pada start berikutnya dan hanya satu proses PHP yang berjalan.
+- Port 8000 diblokir proses lain → aplikasi memakai 8001, `server.json` berisi `"port": 8001`, dan server
+  menjawab di 8001.
+- Logo uji diunggah → berkas tersimpan di
+  `%APPDATA%\id.sch.sppd.sekolah\storage\app\public\gambar\*.png` (bukan folder instalasi), tampil lewat
+  `GET /storage/...` tanpa symlink, dan ikut masuk zip cadangan.
+- Cadangan baru `cadangan-sppd_2026-11-26_0738.zip` (6.007 byte) berisi `database.sqlite`, `info.json`, dan
+  `storage/public/gambar/pLjAKrMlXj0irIIVCjOc6ENe13UkEZuoorEWXqvS.png`; restore valid membuat cadangan
+  otomatis `cadangan-otomatis-sebelum-restore_2026-11-26_0738.zip`.
+- LAN (IP host DHCP `192.168.1.116`, port 8001): `GET /api/ping` 200, `GET /app/` 200. Ekspor PDF lewat LAN
+  1.319 ms (47.960 byte) dan Word 788 ms (9.571 byte). Dua unduhan PDF bersamaan sama-sama berhasil
+  (1.343 ms dan 2.377 ms) — antrean proses tunggal membuat permintaan kedua lebih lambat, bukan gagal.
 
 ### Status berikutnya
-**Fase 9 — Backup/restore & wrapper Tauri:** verifikasi endpoint `POST /backup` dan `/restore` (sudah ada sejak
-Fase 2), lalu bundel PHP portable + folder Laravel sebagai sidecar Tauri v2: start/stop otomatis, health check,
-data di folder AppData, izin HTTP ke IP LAN, alamat API configurable (tanpa hardcode `localhost`), dan installer
-Windows. Fase 10 akan menguji skenario 8 pegawai + perjalanan 3 hari + akses LAN + install bersih.
+**Fase 10 — Pengujian akhir:** skenario 1 Surat Tugas dengan 8 pegawai (1 Surat Tugas, 8 SPPD depan+belakang,
+1 Laporan), perjalanan 3 hari, dan akses dari dua perangkat fisik LAN bersamaan (uji ekspor PDF/Word dari
+keduanya). Bukti install bersih, data bertahan reinstall, PDF/Word lewat LAN, dan dua unduhan paralel sudah
+dicatat di Fase 9.
 
 ---
 

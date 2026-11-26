@@ -1,5 +1,7 @@
 <template>
   <VApp>
-    <RouterView />
+    <MenyiapkanAplikasi>
+      <RouterView />
+    </MenyiapkanAplikasi>
   </VApp>
 </template>

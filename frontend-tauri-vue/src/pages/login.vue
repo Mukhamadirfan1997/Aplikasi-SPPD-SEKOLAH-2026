@@ -220,6 +220,18 @@ onMounted(periksaStatus)
           >
             <VDivider class="mb-6" />
 
+            <VAlert
+              v-if="mode === 'daftar'"
+              type="warning"
+              variant="tonal"
+              prepend-icon="bx-shield-quarter"
+              class="mb-5"
+            >
+              <strong>Daftarkan akun sekarang di komputer ini.</strong>
+              Selama akun pertama belum dibuat, siapa pun yang terhubung ke jaringan sekolah dapat
+              membuka halaman ini dan membuat akun. Setelah akun jadi, pendaftaran otomatis ditutup.
+            </VAlert>
+
             <template v-if="mode === 'masuk'">
               <VTextField
                 v-model="akun.username"

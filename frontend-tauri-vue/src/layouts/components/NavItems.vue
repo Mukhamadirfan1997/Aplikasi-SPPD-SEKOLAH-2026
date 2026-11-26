@@ -58,4 +58,11 @@ import VerticalNavLink from '@layouts/components/VerticalNavLink.vue'
       to: '/pengaturan',
     }"
   />
+  <VerticalNavLink
+    :item="{
+      title: 'Cadangan Data',
+      icon: 'bx-archive',
+      to: '/cadangan',
+    }"
+  />
 </template>

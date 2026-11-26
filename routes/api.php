@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\EksporController;
 use App\Http\Controllers\Api\PegawaiController;
 use App\Http\Controllers\Api\SekolahSettingController;
+use App\Http\Controllers\Api\ServerInfoController;
 use App\Http\Controllers\Api\SppdController;
 use App\Http\Controllers\Api\SuratTugasController;
 use Illuminate\Http\Request;
@@ -49,8 +50,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::apiResource('/sppd', SppdController::class);
 
-    Route::get('/backup', [BackupController::class, 'backup']);
+    // Cadangan .zip: GET dipertahankan untuk kompatibilitas, POST dipakai UI baru.
+    Route::match(['get', 'post'], '/backup', [BackupController::class, 'backup']);
+    Route::get('/backup/daftar', [BackupController::class, 'daftar']);
     Route::post('/restore', [BackupController::class, 'restore']);
+
+    // Alamat LAN komputer host untuk halaman Pengaturan.
+    Route::get('/server-info', [ServerInfoController::class, 'index']);
 
     // Ekspor PDF/Word (Fase 8) dari template cetak yang sama dengan pratinjau.
     Route::get('/surat-tugas/{surat_tugas}/ekspor/pdf', [EksporController::class, 'pdf']);
