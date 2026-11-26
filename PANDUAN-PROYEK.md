@@ -1,0 +1,783 @@
+﻿# PROMPT & PANDUAN PROYEK: Aplikasi SPPD Sekolah
+
+> **Untuk asisten AI (Cursor, Copilot, Windsurf, Cline, dll.):**
+> Baca seluruh dokumen ini sebelum menulis kode. Dokumen ini adalah satu-satunya sumber kebenaran (*source of truth*). Jika ada hal yang tidak tercantum, **tanyakan dulu**, jangan berasumsi. Kerjakan **per fase** (lihat Bagian 12) dan berhenti di akhir tiap fase untuk konfirmasi.
+
+---
+
+## 1. Ringkasan Proyek
+
+Aplikasi untuk membuat dokumen **perjalanan dinas** di lingkungan **sekolah negeri (instansi pemerintah)**: Surat Tugas, SPPD (halaman depan dan belakang), dan Laporan Perjalanan Dinas, lalu mencetaknya di kertas **F4/Folio**.
+
+- **Pengguna:** staf Tata Usaha (TU), Bendahara, Kepala Sekolah.
+- **Sistem akun:** **1 akun tunggal** (tanpa multi-role/multi-user).
+- **Bahasa:** semua label UI, pesan validasi, pesan error, dan komentar kode memakai **Bahasa Indonesia**. Nama tabel/kolom/variabel memakai Bahasa Indonesia sesuai skema di Bagian 5.
+- **Prinsip:** sederhana, mudah dipakai staf non-teknis, bekerja tanpa internet, hasil cetak mirip contoh dokumen yang dipakai sekolah (Bagian 8).
+
+## 2. Arsitektur & Teknologi
+
+| Lapisan | Teknologi |
+|---|---|
+| Backend | Laravel (versi LTS terbaru), REST API, **Laravel Sanctum** (token) |
+| Database | **SQLite** (satu file, tanpa server MySQL) |
+| Frontend | Vue 3 (Composition API, `<script setup>`), **Vuetify 3 (tema Sneat)**, Vue Router (hash history), Axios, Vite |
+| Desktop | Tauri v2 pada komputer host utama |
+| Cetak | **HTML + CSS murni** (`@page`, `@media print`) sebagai tampilan utama |
+| Ekspor | **PDF** (mPDF atau Dompdf) dan **Word .docx** (PhpWord), dibuat di backend dari data yang sama (lihat 8.6) |
+| Sidecar | PHP portable (CLI) yang dibundel di dalam installer Tauri |
+
+**Topologi:** satu komputer host menjalankan Laravel dan membuka aplikasi Tauri. Perangkat lain di LAN/Wi-Fi sekolah dapat mengakses lewat browser ke `http://IP-HOST:8000` (frontend hasil build disajikan Laravel dari folder `public/`), jadi cukup satu build frontend untuk Tauri dan browser.
+
+### Konfigurasi jaringan (wajib)
+- Server Laravel dijalankan oleh **sidecar Tauri** (lihat bagian di bawah), mendengarkan di `0.0.0.0:8000` agar bisa diakses dari LAN.
+- Alamat API di frontend **configurable** (`VITE_API_URL` di `.env`, dan bisa diubah dari halaman Pengaturan di aplikasi Tauri). **Dilarang hardcode `localhost`**.
+- `config/cors.php`: izinkan origin LAN (`http://192.168.*.*:*`), `tauri://localhost`, dan `http://tauri.localhost`.
+- Tauri v2: atur izin akses HTTP ke IP LAN di `src-tauri/capabilities/`.
+- Sarankan IP statis untuk komputer host.
+
+### Menjalankan Laravel lewat Sidecar Tauri (KEPUTUSAN FINAL)
+Staf TU tidak boleh perlu membuka terminal atau menginstal PHP. Spesifikasi:
+
+1. **Bundel PHP portable** (CLI, Windows x64) beserta folder Laravel di dalam installer Tauri, didaftarkan sebagai `externalBin`/resource di `tauri.conf.json` (nama biner memakai akhiran target triple sesuai aturan Tauri v2). Ekstensi PHP yang wajib aktif: `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `fileinfo`, `zip`, `xml`, `gd`.
+2. **Start otomatis:** saat aplikasi Tauri dibuka, jalankan sidecar PHP (lewat plugin shell Tauri v2 dengan izin di `capabilities/`), arahkan ke folder Laravel, mendengarkan di `0.0.0.0:8000`. Gunakan PHP built-in server langsung (satu proses) agar mudah dimatikan; **verifikasi** bahwa tidak ada proses anak yang tertinggal.
+3. **Stop otomatis:** matikan sidecar saat jendela aplikasi ditutup (termasuk saat aplikasi crash/dipaksa tutup; cek proses yatim saat start berikutnya).
+4. **Health check:** frontend menunggu endpoint `GET /api/ping` merespons sebelum menampilkan halaman login; tampilkan layar "Menyiapkan aplikasi..." dengan pesan error yang jelas bila gagal (misal port 8000 dipakai aplikasi lain, dan beri opsi port cadangan).
+5. **Lokasi data:** file `.sqlite`, `storage/`, dan `.env` disimpan di **folder data aplikasi** pengguna (AppData), **bukan** di folder instalasi, supaya data aman saat aplikasi diperbarui/dipasang ulang.
+6. **Migrasi otomatis** (`php artisan migrate --force`) dijalankan saat start pertama dan setelah pembaruan aplikasi; buat `APP_KEY` otomatis pada start pertama.
+7. **Windows Firewall:** saat pertama kali jalan akan muncul dialog izin jaringan; tambahkan petunjuk di UI untuk memilih **jaringan privat**, dan tampilkan alamat LAN (contoh `http://192.168.1.10:8000`) di halaman Pengaturan agar bisa dibuka dari perangkat lain.
+8. Perangkat lain di LAN membuka aplikasi lewat browser ke alamat tersebut (frontend hasil build disajikan dari `public/`). Hanya komputer host yang memakai aplikasi Tauri.
+
+## 3. Aturan Keamanan
+
+- Login dengan Sanctum. Seluruh endpoint **kecuali `POST /api/login`** dilindungi `auth:sanctum`.
+- Password di-hash (bcrypt/argon). Akun tunggal dibuat lewat *seeder* + halaman ganti password.
+- Batasi percobaan login (*rate limiting*).
+- Data pegawai (NIP, golongan) tidak boleh dapat diakses tanpa token.
+- Validasi memakai `FormRequest`; response memakai `API Resource`; format error JSON seragam:
+  ```json
+  { "pesan": "Data tidak valid.", "kesalahan": { "tanggal_kembali": ["Tanggal kembali tidak boleh sebelum tanggal berangkat."] } }
+  ```
+
+## 4. Keputusan Desain Utama (jangan diubah tanpa konfirmasi)
+
+1. **Surat Tugas boleh untuk banyak pegawai** (tabel NO, NAMA, NIP, TUGAS). Kolom `tugas` (misal Guru Kelas, Guru PAI, Guru PJOK) disimpan **per pegawai per surat tugas**.
+2. **SPPD boleh kolektif** untuk pegawai dengan tempat/tujuan yang sama; jika berbeda, dibuat terpisah per kelompok tujuan (1 pegawai 1 SPPD bila tujuannya sendiri-sendiri). Tombol **"Buat SPPD"** mengelompokkan otomatis (aturan lengkap di Bagian 14.9). Butir "Pengikut" hanya untuk keluarga/pendamping, **bukan** rekan kerja.
+3. **Laporan Perjalanan Dinas: satu per Surat Tugas**, dengan banyak penandatangan (semua pegawai yang ditugaskan).
+4. **Nomor surat diinput manual dan bebas** (`nomor_surat_tugas`, `nomor_sppd`), karena format tiap dinas berbeda. Tidak ada auto-numbering.
+5. **Biaya/kuitansi DITUNDA.** Saat ini belum dibutuhkan. Tabel `sppd_biaya` boleh dibuat di migrasi supaya siap dikembangkan, tetapi **jangan membuat UI biaya, kuitansi, atau endpoint biaya** pada fase awal (lihat fase 10 sebagai opsional). Cetakan SPPD tidak menampilkan biaya.
+6. **Perjalanan 1 hari maupun beberapa hari.** Tanggal pelaksanaan berupa rentang (`tanggal_pelaksanaan` s/d `tanggal_selesai`), lama perjalanan dan tampilan tanggal mengikuti rentang itu (aturan di Bagian 6 dan 8).
+7. **Ekspor PDF dan Word dibutuhkan**, di samping cetak langsung (Bagian 8.6).
+8. **Elemen tambahan dari dinas belum diketahui** (stempel, kode nomor, lembar ke, paraf). Jadikan semuanya **opsional dan dapat diisi/dikosongkan** (Bagian 5 dan 8), jangan dihilangkan dari tata letak.
+9. **Teks hukum dan butir opsional dapat diatur**, jangan di-hardcode: teks "PERHATIAN" di SPPD belakang, serta tampil/sembunyi baris "Gaji Pokok" dan "Tingkat menurut perjalanan dinas".
+10. **Backup/restore:** salin file `.sqlite` (tombol "Cadangkan data" dan "Pulihkan data"), simpan otomatis ke folder pilihan pengguna.
+
+## 5. Skema Database
+
+Gunakan migrasi Laravel. Semua tabel memakai `id`, `created_at`, `updated_at`.
+
+### `users`
+Akun tunggal: `nama`, `username` (unik), `password`.
+
+### `sekolah_settings` (satu baris)
+| Kolom | Keterangan |
+|---|---|
+| `nama_pemda` | contoh: PEMERINTAH KABUPATEN PASURUAN |
+| `nama_dinas` | contoh: DINAS PENDIDIKAN |
+| `nama_sekolah` | contoh: SDN PATUGURAN I REJOSO |
+| `alamat`, `email`, `telepon` | untuk kop surat |
+| `kecamatan`, `kabupaten` | dipakai di kalimat "DARI" |
+| `kota_penandatanganan` | contoh: Rejoso (untuk "Rejoso, 18 April 2026") |
+| `tempat_dikeluarkan` | untuk SPPD ("Dikeluarkan di ...") |
+| `logo_path` | lambang/logo untuk kop |
+| `stempel_path` | gambar stempel (opsional, transparan PNG) |
+| `tampilkan_stempel`, `tampilkan_paraf`, `tampilkan_lembar_kode` | boolean; elemen tambahan dinas yang belum pasti, default mati |
+| `kepala_sekolah_nama`, `kepala_sekolah_nip` | penandatangan |
+| `bendahara_nama`, `bendahara_nip` | opsional |
+| `tembusan_default` | contoh: Kepala Koordinator Pendidikan Kecamatan Rejoso |
+| `teks_perhatian_sppd` | teks "PERHATIAN" SPPD belakang (dapat diedit) |
+| `tampilkan_gaji_pokok`, `tampilkan_tingkat_biaya` | boolean |
+
+### `pegawai`
+`nama` (teks bebas, termasuk gelar; **jangan format/ubah otomatis**), `nip`, `pangkat_golongan` (contoh: Penata Muda Tk. I, III/b), `jabatan` (contoh: Guru), `gaji_pokok` (nullable), `tingkat_biaya` (nullable), `aktif` (boolean).
+
+### `surat_tugas`
+`nomor_surat_tugas` (teks bebas), `tanggal_surat`, `maksud` (judul kegiatan, contoh: "Sosialisasi SINDARA"), `hari`, `tanggal_pelaksanaan`, `tanggal_selesai` (nullable, untuk lebih dari 1 hari), `jam` (contoh: "09.00 s/d selesai"), `tempat`, `tembusan` (teks), `pejabat_tujuan_nama`, `pejabat_tujuan_nip` (penandatangan "Tiba di" pada SPPD belakang), `status` (`draf` | `final`).
+
+### `surat_tugas_pegawai` (pivot)
+`surat_tugas_id`, `pegawai_id`, `tugas` (teks, contoh: Guru Kelas), `tempat_tujuan` (nullable; kosong = pakai `surat_tugas.tempat`), `urutan` (integer). Unik pada (`surat_tugas_id`, `pegawai_id`).
+
+### `sppd` (satu baris per SPPD; boleh kolektif, lihat 14.9)
+`surat_tugas_id`, `pegawai_id`, `nomor_sppd` (teks bebas), `lembar_ke`, `kode_no`, `alat_angkut` (contoh: Sepeda Motor), `tempat_berangkat`, `tempat_tujuan`, `tanggal_berangkat`, `tanggal_kembali`, `lama_perjalanan_hari` (dihitung backend), `instansi_beban` (contoh: SDN PATUGURAN I REJOSO), `mata_anggaran` (contoh: BOSP), `keterangan_lain`, `tempat_dikeluarkan`, `tanggal_dikeluarkan`, `tembusan_sppd` (teks, tiga baris).
+
+### `sppd_pengikut` (opsional)
+`sppd_id`, `nama`, `umur`, `hubungan_keterangan`.
+
+### `sppd_biaya` (opsional, baris dinamis)
+`sppd_id`, `uraian`, `qty`, `satuan`, `harga_satuan`, `jumlah`, `is_riil` (boolean), `keterangan`.
+
+### `laporan_perjalanan` (satu per surat tugas)
+`surat_tugas_id` (unik), `dasar_surat` (default: "Surat Tugas Kepala {nama sekolah}"), `maksud_tujuan`, `waktu_pelaksanaan`, `daerah_tujuan`, `hadir_dalam_pertemuan`, `petunjuk_arahan`, `masalah_temuan`, `saran_tindakan`, `lain_lain`, `tanggal_laporan`.
+
+## 6. Aturan Bisnis & Validasi
+
+- `tanggal_kembali` tidak boleh sebelum `tanggal_berangkat`.
+- `lama_perjalanan_hari` = selisih hari + 1, **dihitung di backend**. Tampilkan dengan terbilang: "1 (satu) Hari", "3 (tiga) Hari".
+- **Perjalanan multi-hari:** jika `tanggal_selesai` kosong atau sama dengan `tanggal_pelaksanaan`, perlakukan sebagai 1 hari dan tampilkan satu tanggal ("18 April 2026"). Jika lebih dari 1 hari, tampilkan rentang: "18 s/d 20 April 2026" (bulan sama), "30 April s/d 2 Mei 2026" (bulan beda), dan tahun ditulis di akhir. Kolom "Hari" di Surat Tugas menjadi rentang hari ("Sabtu s/d Senin"). `tanggal_berangkat` dan `tanggal_kembali` di SPPD otomatis terisi dari rentang ini tetapi tetap dapat diubah.
+- `tanggal_selesai` tidak boleh sebelum `tanggal_pelaksanaan`.
+- `jumlah = qty Ã— harga_satuan` **dihitung ulang di backend**; jangan percaya nilai dari frontend. Total biaya = jumlah semua baris.
+- Fungsi **terbilang rupiah** (untuk kuitansi) dan **terbilang angka** (lama hari).
+- Format tanggal Indonesia: `18 April 2026` (nama bulan Indonesia, tanpa nol di depan hari).
+- NIP: izinkan 18 digit; tampilkan apa adanya, **jangan** menambah spasi/format.
+- Satu pegawai tidak boleh dobel pada satu Surat Tugas.
+- Surat Tugas berstatus `final` tidak dapat diubah, kecuali dikembalikan ke `draf` secara eksplisit.
+- Menghapus Surat Tugas ikut menghapus SPPD, biaya, pengikut, dan laporannya (dengan dialog konfirmasi).
+- Saat "Buat SPPD" ditekan: kelompokkan pegawai berdasarkan tempat/tujuan (lihat 14.9). Tujuan sama → satu SPPD kolektif; tujuan berbeda → SPPD terpisah per kelompok tujuan. Nilai awal dari Surat Tugas (tempat tujuan = `tempat` atau tujuan khusus pegawai, tanggal berangkat/kembali = tanggal pelaksanaan). Jika sudah ada, jangan dobel; tawarkan "Perbarui".
+
+## 7. Endpoint API (prefiks `/api`)
+
+| Metode | Endpoint | Keterangan |
+|---|---|---|
+| POST | `/login`, `/logout` | autentikasi |
+| POST | `/ganti-password` | ganti password akun |
+| GET/PUT | `/pengaturan-sekolah` | satu baris pengaturan |
+| POST | `/pengaturan-sekolah/logo` | unggah logo |
+| apiResource | `/pegawai` | CRUD pegawai, dengan pencarian `?q=` |
+| apiResource | `/surat-tugas` | CRUD, termasuk daftar pegawai + tugas |
+| POST | `/surat-tugas/{id}/buat-sppd` | membuat SPPD untuk semua pegawai |
+| apiResource | `/sppd` | CRUD SPPD (+ pengikut + biaya) |
+| GET/PUT | `/surat-tugas/{id}/laporan` | laporan perjalanan |
+| GET | `/surat-tugas/{id}/cetak` | data lengkap untuk halaman cetak |
+| GET | `/surat-tugas/{id}/ekspor/pdf?dokumen=surat_tugas,sppd,laporan` | unduh PDF (pilih dokumen) |
+| GET | `/surat-tugas/{id}/ekspor/docx?dokumen=surat_tugas,sppd,laporan` | unduh Word .docx (pilih dokumen) |
+| GET | `/ping` | health check untuk sidecar (tanpa auth) |
+| POST | `/backup`, `/restore` | cadangkan dan pulihkan SQLite |
+
+Daftar memakai paginasi dan pencarian. Gunakan `FormRequest` dan `API Resource` pada semua endpoint.
+
+## 8. Dokumen Cetak (HTML + CSS murni)
+
+**Aturan umum:**
+- `@page { size: 215mm 330mm; margin: 15mm 15mm 15mm 20mm; }` (F4/Folio).
+- Font **Times New Roman / serif**, ukuran 11 sampai 12pt. Sembunyikan semua elemen UI saat cetak (`@media print`).
+- Tiap dokumen diakhiri `page-break-after: always`. Hindari tabel terpotong di tengah baris (`break-inside: avoid`).
+- **Kop surat** (dipakai Surat Tugas, SPPD depan, Laporan): logo di kiri; di tengah tiga baris teks tebal rata tengah (`nama_pemda`, `nama_dinas`, `nama_sekolah`), lalu baris kecil "Alamat : ... Email : ..."; di bawahnya garis ganda (tebal-tipis).
+- Tombol "Cetak" memanggil `window.print()`. Sediakan pratinjau sebelum cetak dan pilihan dokumen yang ingin dicetak (Surat Tugas / SPPD / Laporan / semua).
+- **Elemen opsional dinas (belum pasti):** stempel (gambar di atas tanda tangan, tampil bila `tampilkan_stempel`), paraf (kotak kecil di blok tanda tangan), serta isian "Lembar ke", "Kode No" di SPPD. Semuanya tidak dihapus dari tata letak, hanya diaktifkan/dimatikan di pengaturan; bila mati, ruang kosong dibiarkan supaya bisa diisi tangan.
+
+### 8.1 Surat Tugas
+```
+[KOP]
+        S U R A T   T U G A S          (huruf spasi lebar, garis bawah)
+   Nomor : {nomor_surat_tugas}
+
+I.  DARI
+    Kepala Sekolah {nama_sekolah} Kecamatan {kecamatan} Kabupaten {kabupaten}.
+II. MENUGASKAN
+    Kepada
+    [Tabel berbingkai: NO | NAMA | NIP | TUGAS]   (satu baris per pegawai, urut `urutan`)
+III. ISI TUGAS :
+    {maksud}  pada :
+    Hari    : {hari}
+    Tanggal : {tanggal_pelaksanaan}
+    Jam     : {jam}
+    Tempat  : {tempat}
+IV. Demikian Surat Tugas ini dibuat agar dilaksanakan dengan sebaik-sebaiknya.
+
+                              {kota_penandatanganan}, {tanggal_surat}
+                              Kepala {nama_sekolah}
+                              Kecamatan {kecamatan}
+                              (ruang tanda tangan)
+                              NAMA KEPALA (tebal, garis bawah)
+                              NIP.{nip}
+
+Tembusan disampaikan kepada :
+ {tembusan}
+```
+
+### 8.2 SPPD Halaman Depan (satu per SPPD; boleh kolektif, lihat 14.9)
+```
+[KOP]
+                                   Lembar ke : ........
+                                   Kode No   : ........
+                                   Nomor     : {nomor_sppd}
+        SURAT PERINTAH PERJALANAN DINAS        (tebal, garis tebal di bawah)
+
+[Tabel berbingkai dua kolom + kolom nomor butir]
+1  Pejabat berwenang yang memberi perintah | {nama kepala sekolah}
+2  Nama pegawai yang diperintahkan         | {nama pegawai}   (satu atau beberapa pegawai kolektif; bila >1 diberi nomor)
+3  a. Pangkat           | {pangkat_golongan}
+   b. Jabatan           | {jabatan}
+   c. Gaji Pokok        | {gaji_pokok}        (tampil jika diaktifkan)
+   d. Tingkat menurut perjalanan dinas | {tingkat_biaya}  (tampil jika diaktifkan)
+4  Maksud perjalanan    | {maksud}
+5  Alat angkutan yang dipergunakan | {alat_angkut}
+6  a. Tempat berangkat  | {tempat_berangkat}
+   b. Tempat tujuan     | {tempat_tujuan}
+7  a. Lama perjalanan dinas | {lama} (terbilang) Hari
+   b. Tanggal berangkat | {tanggal_berangkat}
+   c. Tanggal harus kembali | {tanggal_kembali}
+8  Pengikut | Nama | umur | Hubungan keluarga/keterangan
+   (baris 1..n dari `sppd_pengikut`; jika kosong tampilkan 2 baris titik-titik)
+9  Pembebanan anggaran
+   1. Instansi        | a. {instansi_beban}
+   2. Mata anggaran   | b. {mata_anggaran}
+10 Keterangan lain    | {keterangan_lain}
+
+Tembusan Disampaikan kepada Yth.        Dikeluarkan di {tempat_dikeluarkan}
+ 1. ....................                Pada tanggal {tanggal_dikeluarkan}
+ 2. ....................                Kepala {nama_sekolah}
+ 3. ....................                (ruang tanda tangan)
+                                        NAMA KEPALA (tebal, garis bawah)
+                                        NIP.{nip}
+```
+
+### 8.3 SPPD Halaman Belakang (satu per SPPD; boleh kolektif, lihat 14.9)
+Tabel bernomor Romawi I sampai VII:
+```
+I   Berangkat dari : {tempat_berangkat} (tempat kedudukan)     | Ke : {tempat_tujuan}
+    Pada tanggal   : {tanggal_berangkat}
+    Kepala Sekolah / Pejabat yang memberi perintah  (nama + NIP kepala sekolah)
+II  Tiba di : {tempat_tujuan}          | Berangkat dari : {tempat_tujuan}
+    Pada tanggal : {tanggal}           | Ke : {tempat_berangkat}
+    Pada tanggal : {tanggal}
+    Kepala Sekolah tujuan (nama + NIP dari `pejabat_tujuan_*`)   | (tanda tangan yang sama)
+III Tiba di / Berangkat dari / Ke / Pada tanggal   (dikosongkan untuk diisi tangan)
+IV  Tiba di / Berangkat dari / Ke / Pada tanggal   (dikosongkan untuk diisi tangan)
+V   Tiba kembali di : {tempat_berangkat} (tempat kedudukan)
+    Pada tanggal : {tanggal_kembali}
+    Telah diperiksa dengan keterangan bahwa perjalanan tersebut di atas benar dilakukan
+    atas perintah dan semata-mata untuk kepentingan jabatan dalam waktu yang
+    sesingkat-singkatnya.
+    Pejabat yang memberi perintah (nama + NIP kepala sekolah)
+VI  Catatan lain-lain
+VII PERHATIAN : {teks_perhatian_sppd}
+```
+> Teks "PERHATIAN" di contoh asli mengutip SK Direksi tahun 1988 (format lama). Karena itu dibuat **dapat diedit** di pengaturan, jangan ditulis tetap.
+
+### 8.4 Laporan Perjalanan Dinas (satu per Surat Tugas)
+```
+[KOP]
+        LAPORAN PERJALANAN DINAS
+I    DASAR SURAT DARI                  : {dasar_surat}
+II   MAKSUD DAN TUJUAN                 : {maksud_tujuan}
+III  WAKTU PELAKSANAAN                 : {waktu_pelaksanaan}
+IV   NAMA PETUGAS                      : {daftar nama pegawai yang ditugaskan}
+V    DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI : {daerah_tujuan}
+VI   HADIR DALAM PERTEMUAN             : {hadir_dalam_pertemuan}
+VII  PETUNJUK / ARAH YANG DIBERIKAN    : {petunjuk_arahan}
+VIII MASALAH TEMUAN                    : {masalah_temuan}
+IX   SARAN TINDAKAN                    : {saran_tindakan}
+X    LAIN-LAIN                         : {lain_lain}
+
+                                   {kota_penandatanganan}, {tanggal_laporan}
+                                   PELAPOR
+   (satu blok per pegawai: NAMA, NIP.{nip}, dan "(....................)" untuk paraf/tanda tangan,
+    disusun dua kolom agar hemat halaman dan boleh lanjut ke halaman berikutnya)
+```
+> Catatan: pada contoh asli butir IV "Nama Petugas" terisi nama kepala sekolah, itu keliru. Di aplikasi, butir IV berisi **pegawai yang ditugaskan**.
+
+### 8.5 Kuitansi / Rincian Biaya (DITUNDA, belum dibutuhkan)
+> **Jangan dibuat pada fase awal.** Bagian ini hanya catatan untuk pengembangan lanjutan (fase 10): tabel uraian, qty, satuan, harga satuan, jumlah, penanda **riil**, total, kalimat terbilang rupiah, dan tanda tangan penerima, bendahara, dan kepala sekolah.
+
+### 8.6 Ekspor PDF dan Word
+Cetak langsung (HTML/CSS di Bagian 8) tetap menjadi tampilan utama. Ekspor dibuat di backend:
+
+- **Sumber tata letak tunggal:** buat template **Blade** untuk tiap dokumen di `resources/views/cetak/` (surat tugas, sppd depan, sppd belakang, laporan, partial kop). Template yang sama dipakai untuk pratinjau/cetak di browser dan untuk PDF, agar tampilan tidak bercabang. Jangan menulis tata letak dua kali.
+- **PDF:** render Blade ke PDF dengan **mPDF** (lebih baik untuk tabel dan font serif) atau Dompdf; kertas F4 (`215mm x 330mm`), margin sama dengan CSS cetak. Gunakan CSS sederhana yang didukung library (tabel, border, `page-break-after`), hindari flexbox/grid pada template ekspor.
+- **Word (.docx):** buat dengan **PhpWord** dari data yang sama (bukan konversi HTML mentah), supaya hasilnya bisa diedit rapi: kop (gambar logo + teks), tabel berbingkai, tanda tangan, ukuran halaman F4. Satu berkas .docx dapat memuat beberapa dokumen dengan pemisah halaman.
+- **Pilihan ekspor:** pengguna memilih dokumen (Surat Tugas / SPPD semua pegawai / Laporan / semua) dan format (PDF atau Word). Nama berkas: `Surat-Tugas_{maksud}_{tanggal}.pdf`, `SPPD_{nama-pegawai}_{tanggal}.docx`, dan seterusnya.
+- **Simpan berkas di aplikasi Tauri:** gunakan dialog "Simpan sebagai" bawaan Tauri; di browser LAN, unduhan biasa.
+- **Kejujuran hasil:** tata letak Word tidak akan 100% sama dengan PDF/cetak. Tulis di UI catatan singkat bahwa hasil Word dapat sedikit berbeda dan bisa disesuaikan manual.
+- Tambahkan ekstensi `zip`, `xml`, `gd`, `mbstring` pada PHP portable sidecar (sudah tercantum di Bagian 2).
+
+## 9. Antarmuka (Vue 3)
+
+Halaman: **Login**, **Dashboard** (ringkasan jumlah + panel **Hasil Cetak Terbaru** yang menampilkan pratinjau Surat Tugas/SPPD/Laporan langsung, lengkap dengan tombol "Buka penuh"), **Pegawai** (CRUD + cari), **Surat Tugas** (daftar, buat/ubah, pilih banyak pegawai + isi tugas masing-masing, tombol "Buat SPPD", "Cetak", "Ekspor PDF", "Ekspor Word"), **SPPD** (daftar per Surat Tugas, ubah kolektif, pengikut, cetak), **Laporan** (isi + cetak), **Pengaturan Sekolah** (kop, pejabat, teks default, logo, stempel, alamat LAN), **Cadangan Data**.
+
+Panduan UI: kerangka aplikasi memakai **dashboard sidebar modern** dari template **Sneat** (Vuetify 3) — sidebar kiri
+`fixed` (tidak ikut scroll) dengan ikon + menu aktif, header judul dengan **dropdown akun/Keluar di kanan atas**, konten
+di area utama yang dapat discroll sendiri; drawer pada layar kecil. Halaman masuk/daftar tanpa sidebar. **Responsif
+mobile-first** dengan grid Vuetify (`VRow`/`VCol cols="12" sm="6" md="4"`): tabel (`d-none d-md-block`, dibungkus
+`overflow-x-auto`) berubah menjadi kartu (`d-md-none`) di layar hp. Formulir ringkas dengan label jelas, pesan validasi
+per kolom dalam Bahasa Indonesia, tombol simpan yang menunjukkan status memuat, dialog konfirmasi untuk hapus, tampilan
+nyaman di layar laptop sekolah (1366Ã—768) maupun ponsel. Warna utama tema diubah ke hijau teal `#0F766E`.
+
+## 10. Struktur Folder
+
+```text
+sppd-sekolah/
+â”œâ”€â”€ backend-laravel/
+â”‚   â”œâ”€â”€ app/
+â”‚   â”‚   â”œâ”€â”€ Http/
+â”‚   â”‚   â”‚   â”œâ”€â”€ Controllers/Api/
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ AuthController.php
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ SekolahSettingController.php
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ PegawaiController.php
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ SuratTugasController.php
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ SppdController.php
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ LaporanPerjalananController.php
+â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ BackupController.php
+â”‚   â”‚   â”‚   â”‚   â””â”€â”€ ExportController.php        # ekspor PDF & Word
+â”‚   â”‚   â”‚   â”œâ”€â”€ Requests/
+â”‚   â”‚   â”‚   â””â”€â”€ Resources/
+â”‚   â”‚   â”œâ”€â”€ Models/
+â”‚   â”‚   â”‚   â”œâ”€â”€ SekolahSetting.php
+â”‚   â”‚   â”‚   â”œâ”€â”€ Pegawai.php
+â”‚   â”‚   â”‚   â”œâ”€â”€ SuratTugas.php
+â”‚   â”‚   â”‚   â”œâ”€â”€ Sppd.php
+â”‚   â”‚   â”‚   â”œâ”€â”€ SppdPengikut.php
+â”‚   â”‚   â”‚   â”œâ”€â”€ SppdBiaya.php                 # ditunda, belum dipakai
+â”‚   â”‚   â”‚   â””â”€â”€ LaporanPerjalanan.php
+â”‚   â”‚   â””â”€â”€ Support/Terbilang.php        # terbilang angka & rupiah, tanggal Indonesia
+â”‚   â”œâ”€â”€ config/cors.php
+â”‚   â”œâ”€â”€ resources/views/cetak/           # template Blade: kop, surat tugas, sppd depan/belakang, laporan
+â”‚   â”œâ”€â”€ database/{migrations,seeders}/
+â”‚   â””â”€â”€ routes/api.php
+â””â”€â”€ frontend-tauri-vue/
+    â”œâ”€â”€ src-tauri/
+    â”‚   â”œâ”€â”€ capabilities/
+    â”‚   â”œâ”€â”€ binaries/                    # PHP portable (sidecar)
+    â”‚   â””â”€â”€ tauri.conf.json
+    â””â”€â”€ src/
+        â”œâ”€â”€ services/api.js
+        â”œâ”€â”€ router/index.js
+        â”œâ”€â”€ stores/                      # Pinia (opsional)
+        â”œâ”€â”€ utils/                       # format tanggal, terbilang
+        â”œâ”€â”€ components/
+        â”‚   â”œâ”€â”€ PilihPegawaiTugas.vue    # pilih banyak pegawai + kolom tugas
+        â”‚   â”œâ”€â”€ SppdForm.vue
+        â”‚   â”œâ”€â”€ BiayaDinamis.vue              # ditunda (fase 11), jangan dibuat dulu
+        â”‚   â”œâ”€â”€ KopSurat.vue
+        â”‚   â”œâ”€â”€ PrintSuratTugas.vue
+        â”‚   â”œâ”€â”€ PrintSppdDepan.vue
+        â”‚   â”œâ”€â”€ PrintSppdBelakang.vue
+        â”‚   â””â”€â”€ PrintLaporan.vue
+        â”œâ”€â”€ views/
+        â”‚   â”œâ”€â”€ LoginView.vue
+        â”‚   â”œâ”€â”€ DashboardView.vue
+        â”‚   â”œâ”€â”€ PegawaiView.vue
+        â”‚   â”œâ”€â”€ SuratTugasView.vue
+        â”‚   â”œâ”€â”€ SppdView.vue
+        â”‚   â”œâ”€â”€ LaporanView.vue
+        â”‚   â”œâ”€â”€ PengaturanSekolahView.vue
+        â”‚   â””â”€â”€ CadanganView.vue
+        â””â”€â”€ App.vue
+```
+
+## 11. Konvensi Kode
+
+- Laravel: controller tipis, validasi di `FormRequest`, response lewat `API Resource`, logika hitung di model/service. Gunakan transaksi database saat membuat banyak SPPD sekaligus.
+- Vue: Composition API + `<script setup>`, satu komponen satu tanggung jawab, pemanggilan API hanya lewat `services/api.js` (interceptor menyisipkan token dan menangani 401 dengan kembali ke Login).
+- Komentar dan pesan dalam Bahasa Indonesia. Tidak ada kunci rahasia di dalam kode; gunakan `.env`.
+- Sediakan *seeder* data contoh (1 sekolah, 8 pegawai, 1 surat tugas) agar tampilan cetak bisa langsung diuji dengan data seperti contoh dokumen.
+
+## 12. Tahapan Kerja (kerjakan berurutan, konfirmasi di akhir tiap fase)
+
+1. **Fondasi:** inisialisasi Laravel + SQLite, migrasi, model, relasi, seeder data contoh.
+2. **API & auth:** Sanctum, login/ganti password, CORS, semua endpoint (Bagian 7), validasi, `Terbilang`, hitung lama hari.
+3. **Pengaturan & Pegawai:** halaman Login, Pengaturan Sekolah (termasuk logo), CRUD Pegawai.
+4. **Surat Tugas:** form dengan pilih banyak pegawai + tugas per orang, daftar, status draf/final.
+5. **SPPD:** tombol "Buat SPPD" kolektif per kelompok tujuan (14.9), form pegawai + pengikut (tanpa UI biaya).
+6. **Laporan perjalanan.**
+7. **Tampilan cetak:** template Blade + komponen `KopSurat`, Surat Tugas, SPPD depan, SPPD belakang, Laporan; uji di F4 lewat pratinjau cetak, untuk perjalanan 1 hari dan multi-hari.
+8. **Ekspor PDF dan Word** (mPDF/Dompdf dan PhpWord) dari template yang sama, dengan dialog pilihan dokumen dan format.
+9. **Backup/restore** dan **pembungkus Tauri dengan sidecar** (bundel PHP portable, start/stop otomatis, health check, data di folder AppData, izin LAN, build installer Windows).
+10. **Pengujian akhir:** skenario 1 Surat Tugas dengan 8 pegawai menghasilkan 1 Surat Tugas, 8 SPPD (depan+belakang), dan 1 Laporan yang tercetak rapi di F4 serta bisa diekspor ke PDF dan Word; uji juga perjalanan 3 hari, uji dari komputer lain di LAN, dan uji install bersih di komputer tanpa PHP.
+11. **(Opsional, nanti)** Rincian biaya dan kuitansi (Bagian 8.5), hanya bila diminta pemilik proyek.
+
+## 13. Keputusan yang Sudah Diambil dan yang Masih Terbuka
+
+**Sudah diputuskan:**
+- Laravel dijalankan lewat **sidecar Tauri** (Bagian 2).
+- Perjalanan bisa **1 hari atau beberapa hari** (Bagian 6 dan 8).
+- **Kuitansi dan rincian biaya ditunda**, belum dibutuhkan (Bagian 4 butir 5, Bagian 8.5).
+- **Ekspor PDF dan Word dibutuhkan** selain cetak (Bagian 8.6).
+
+**Masih terbuka (jangan berasumsi, buat opsional/dapat diatur):**
+- Apakah dinas mewajibkan **stempel, kode nomor, lembar ke berapa, atau paraf**. Sementara semuanya opsional dan default mati (Bagian 5 dan 8). Jika pemilik proyek sudah tahu jawabannya, perbarui dokumen ini.
+
+---
+
+## 14. Perubahan yang Disetujui Pengguna (menimpa bagian sebelumnya)
+
+Keputusan berikut diberikan pengguna saat implementasi dan **berlaku sebagai bagian dari sumber kebenaran**.
+
+### 14.1 Struktur folder
+Backend Laravel berada **langsung di folder kerja proyek** (folder induk `SPPD-APP`), bukan di `backend-laravel/`.
+Bagian 10 tetap dipakai untuk struktur di dalam backend; frontend Tauri/Vue ditempatkan di `frontend-tauri-vue/` di dalam folder proyek yang sama.
+
+### 14.2 Versi Laravel
+Lingkungan pengembangan memakai PHP 8.2.12, sehingga dipakai **Laravel 12 LTS** (Laravel 13 mensyaratkan PHP ^8.3).
+Jika PHP nanti di-upgrade, evaluasi ulang tanpa mengubah fitur.
+
+### 14.3 Data awal harus kosong
+- `DatabaseSeeder` **tidak mengisi data apa pun**, termasuk akun admin.
+- Data contoh (1 sekolah, 8 pegawai, 1 surat tugas beserta SPPD dan laporannya) dipindah ke `ContohDataSeeder`
+  dan hanya dijalankan manual: `php artisan db:seed --class=ContohDataSeeder`.
+- Saat aplikasi pertama dipakai pengguna lain, kondisinya benar-benar kosong: belum ada akun, pegawai, maupun surat.
+
+### 14.4 Registrasi akun pertama (first-run)
+- Akun tetap **tunggal** (Bagian 1 dan 4 tidak berubah).
+- Endpoint baru `POST /api/register` hanya berhasil saat belum ada baris di tabel `users`.
+  Jika sudah ada akun, kembalikan error 403 dengan pesan "Akun sudah terdaftar. Silakan masuk.".
+- Halaman Login menyediakan tautan/Form **"Daftar akun"** yang tampil hanya setelah `/api/register` masih tersedia
+  (frontend mengecek lewat `GET /api/register/status`, lalu menampilkan satu form akun + data sekolah).
+- Field registrasi (form first-run, satu halaman):
+  - Akun: `nama`, `username`, `password`, `password_confirmation`.
+  - Data sekolah: `nama_pemda`, `nama_dinas`, `nama_sekolah`, `alamat`, `email`, `telepon`,
+    `kecamatan`, `kabupaten`, `kota_penandatanganan`, `tempat_dikeluarkan`,
+    `kepala_sekolah_nama`, `kepala_sekolah_nip`, `bendahara_nama`, `bendahara_nip`,
+    `tembusan_default`, `teks_perhatian_sppd`.
+  - Logo, stempel, dan opsi tampilan (lembar/kode/paraf/gaji pokok/tingkat biaya) diisi kemudian
+    di halaman Pengaturan Sekolah; saat registrasi semua boolean default mati.
+- `POST /api/register` membuat akun **dan** baris `sekolah_settings` dalam satu transaksi database.
+- Setelah registrasi berhasil, aplikasi otomatis masuk (token Sanctum dikembalikan).
+
+### 14.5 Impor data pegawai
+- Endpoint baru:
+  - `GET /api/pegawai/template` → unduh template pegawai (`.xlsx`; menyediakan juga `.csv` lewat query `?format=csv`).
+  - `POST /api/pegawai/import` → unggah file `.xlsx`/`.csv`, baca baris, validasi, lalu simpan.
+- Kolom template: `nama`, `nip`, `pangkat_golongan`, `jabatan`, `gaji_pokok`, `tingkat_biaya`, `aktif`.
+  Baris pertama adalah header. Nama tidak diubah/format otomatis (Bagian 5).
+- Aturan duplikasi: **upsert berdasarkan NIP** — NIP yang sudah ada diperbarui datanya, NIP baru ditambahkan.
+  Baris tanpa NIP ditolak dan dilaporkan di hasil impor.
+- Respons hasil impor memuat jumlah `ditambahkan`, `diperbarui`, `digagalkan`, serta daftar baris yang gagal beserta alasannya.
+- Gunakan `maatwebsite/excel` (PhpSpreadsheet). File template disimpan di `storage/app/templates/` dan dihasilkan lewat perintah artisan, bukan ditulis manual biner.
+- UI (Fase 3): tombol **"Unduh Template"** dan **"Impor Pegawai"** di halaman Pegawai, dengan pratinjau hasil impor.
+
+### 14.6 Endpoints tambahan pada Bagian 7
+| Metode | Endpoint | Keterangan |
+|---|---|---|
+| POST | `/register` | registrasi akun pertama (tanpa auth) |
+| GET | `/register/status` | cek apakah pendaftaran masih terbuka (tanpa auth) |
+| GET | `/pegawai/template` | unduh template impor pegawai |
+| POST | `/pegawai/import` | impor pegawai dari Excel/CSV |
+
+Semua endpoint selain `/login`, `/register`, `/register/status`, dan `/ping` tetap dilindungi `auth:sanctum`.
+
+### 14.7 Fase yang terpengaruh
+- Fase 1: seeder disesuaikan (14.3).
+- Fase 2: registrasi (14.4), endpoint impor/template (14.5), dependency Excel.
+- Fase 3: tombol unduh template dan impor di halaman Pegawai.
+
+### 14.8 Catatan selesai Fase 2 (API & auth)
+- Semua balasan error API memakai bentuk `{ "pesan": "...", "kesalahan": { ... } }` dan pesan Bahasa Indonesia.
+- Validasi memakai `FormRequest` dengan `lang/id/validation.php`; API tidak pernah membalas halaman debug HTML.
+- Pendaftaran akun pertama sekaligus menyimpan `sekolah_settings` dalam satu transaksi; pendaftaran ulang ditolak 403.
+- Login memakai verifikasi hash langsung dan menerbitkan token Sanctum; token lama dicabut saat login ulang.
+- Endpoint cetak `/surat-tugas/{id}/cetak` mengembalikan data lengkap pengaturan + surat tugas + SPPD + laporan
+  untuk dipakai Fase 7 (belum ada PDF/Word sampai Fase 8).
+- Perintah `php artisan template:pegawai` menghasilkan template `.xlsx` dan `.csv` di `storage/app/templates/`.
+
+### 14.9 Aturan SPPD kolektif (keputusan Fase 5)
+- Satu SPPD **boleh memuat banyak pegawai** apabila tempat/tujuan mereka sama (contoh: undangan rapat ke tempat yang sama).
+- Jika tempat/tujuan berbeda, aplikasi membuat **SPPD terpisah per kelompok tujuan**; kelompok dengan satu pegawai berarti 1 pegawai 1 SPPD.
+- Tempat/tujuan umum berasal dari kolom `tempat` di `surat_tugas`. Pegawai yang perlu tujuan berbeda mengisi
+  `tempat_tujuan` pada baris pegawai di Surat Tugas (kolom pivot `surat_tugas_pegawai`, nullable; kosong = pakai tempat umum).
+- Relasi baru `sppd_pegawai` menyimpan semua pegawai dalam satu SPPD (`sppd_id`, `pegawai_id`, `urutan`);
+  kolom `sppd.pegawai_id` tetap dipakai sebagai pegawai utama untuk kompatibilitas cetakan.
+- `sppd_pengikut` tetap dipakai untuk pengikut/keluarga, bukan untuk pegawai yang ditugaskan.
+- Nomor SPPD diberi akhiran `-1`, `-2`, ... bila satu surat tugas menghasilkan beberapa SPPD.
+
+---
+
+## 15. Catatan Hasil Tiap Fase
+
+Bagian ini **wajib diperbarui di akhir setiap fase**. Berisi bukti pengerjaan, hasil uji, dan catatan yang
+harus dibawa ke fase berikutnya. Jika suatu fase belum selesai, tulis status "Berjalan" dan hambatannya.
+
+### Fase 1 — Fondasi ✅
+- Migrasi lengkap untuk `users`, `sekolah_settings`, `pegawai`, `surat_tugas`, pivot `surat_tugas_pegawai`,
+  `sppd`, `sppd_pengikut`, `sppd_biaya`, dan `laporan_perjalanan`.
+- Model dengan `$table` eksplisit (mengatasi nama tabel jamak Laravel yang tidak sesuai skema).
+- `DatabaseSeeder` sengaja kosong; data contoh dipindah ke `ContohDataSeeder` (dijalankan manual).
+- Uji sebelum perubahan seeder: `user=1 sekolah=1 pegawai=8 surat_tugas=1 sppd=8 laporan=1`.
+- Status akhir: database dikembalikan kosong untuk skema pemakaian pertama.
+
+### Fase 2 — API & Auth ✅
+- `routes/api.php` berisi seluruh endpoint publik dan endpoint terlindungi `auth:sanctum`.
+- Registrasi akun pertama sekaligus menyimpan data sekolah dalam satu transaksi; pendaftaran ulang `403`.
+- Login/Logout/Ganti password memakai token Sanctum, error JSON seragam, validasi Bahasa Indonesia.
+- `app/Support/Terbilang.php` menghitung terbilang, tanggal, rentang, dan lama perjalanan di backend.
+- Impor Excel/CSV memakai `maatwebsite/excel`; upsert berdasarkan NIP; template dibuat perintah artisan.
+- Uji alur penuh: registrasi `201`, registrasi ulang `403`, login `200`, tanpa token `401`, impor
+  `1 ditambahkan / 1 diperbarui / 1 digagalkan`, surat tugas `201`, SPPD dibuat `1`, pembuatan ulang `409`,
+  laporan tersimpan, endpoint cetak/template/backup `200`.
+- Status akhir: database kembali kosong; server uji dihentikan.
+
+### Fase 3 — Pengaturan & Pegawai ✅
+- Frontend Vue 3 dibuat di `frontend-tauri-vue/` (Vue Router + Axios + Tailwind CSS 4 + Vite).
+- `src/services/api.js`: alamat API dari `VITE_API_URL`/localStorage (boleh diubah di halaman Pengaturan),
+  interceptor token, penanganan `401`, dan unduh berkas. Tidak ada `localhost` yang di-hardcode.
+- `src/stores/auth.js` dan `src/stores/sekolah.js` menyimpan sesi dan pengaturan sekolah.
+- `App.vue` melakukan health check `GET /api/ping` dengan layar "Menyiapkan aplikasi..." dan form alamat API
+  bila server belum tersedia.
+- Halaman:
+  - `LoginView.vue`: otomatis menampilkan **form pendaftaran akun + data sekolah** bila `register/status`
+    masih tersedia, jika tidak maka form login biasa.
+  - `DashboardView.vue`: ringkasan jumlah pegawai, surat tugas, dan SPPD.
+  - `PegawaiView.vue` + `FormPegawai.vue`: CRUD pegawai, pencarian, paginasi, unduh template XLSX/CSV,
+    impor dengan pratinjau hasil (ditambahkan/diperbarui/digagalkan per baris).
+  - `PengaturanView.vue`: seluruh field sekolah, opsi tampilan cetakan, unggah logo/stempel, ganti kata sandi,
+    dan pengaturan alamat API untuk akses LAN/Tauri.
+- Hasil build: `npm run build` sukses (93 modul) dan hasilnya disalin ke `public/app/`;
+  `GET /app/` dan `GET /api/ping` keduanya `200` saat diuji dengan `php artisan serve`.
+- Saat itu belum dibuat: wrapper Tauri/sidecar (Fase 9), form Surat Tugas/SPPD/Laporan (Fase 4–6), cetak (Fase 7), ekspor (Fase 8). Surat Tugas kemudian dibuat di Fase 4.
+
+### Fase 4 — Surat Tugas ✅
+- Halaman `SuratTugasView.vue`: daftar dengan pencarian dan paginasi, kolom nomor, maksud, tanggal pelaksanaan,
+  jumlah pegawai, status (Draf/Final), serta aksi Lihat/Ubah/Hapus.
+- `PilihPegawaiTugas.vue`: pencarian pegawai, pilih banyak pegawai, isi **tugas per orang**, urutan bisa diatur
+  dengan tombol naik/turun, dan daftar pegawai nonaktif tetap tersedia untuk surat lama.
+- Form mencakup nomor, tanggal surat, maksud, tanggal mulai/selesai, jam, tempat, tembusan, dan pejabat tujuan.
+  Hari dan rentang tanggal ditampilkan sebagai pratinjau; perhitungan final tetap di backend (`Terbilang`).
+- Perbaikan backend yang menyertai fase ini:
+  - `PegawaiResource` kini menyertakan `tugas` dan `urutan` dari pivot saat dipakai dalam surat tugas.
+  - `SuratTugasResource` menyertakan `jumlah_pegawai` dari `withCount`.
+  - `SuratTugasController::update` memakai `tanggal_selesai` yang tersimpan bila tidak dikirim, sehingga `hari`
+    tidak berubah menjadi satu hari saat mengubah surat tanpa mengubah tanggal.
+  - Tombol Ubah mengambil detail (`GET /surat-tugas/{id}`) sebelum mengisi form agar pivot `tugas` tidak hilang.
+- Uji alur: buat surat final dengan 2 pegawai `201` (tugas & urutan terbaca di respons), lihat detail `200`,
+  ubah tanpa `kembalikan_ke_draf` `403`, ubah dengan `kembalikan_ke_draf: true` `200` dan status menjadi `draf`.
+- Build frontend sukses (95 modul). Database dikembalikan kosong; server uji dihentikan.
+
+### Fase 5 — SPPD ✅
+- Halaman `SppdView.vue`: daftar SPPD dengan pencarian/filter surat tugas, nomor SPPD, daftar pegawai, lama perjalanan,
+  jumlah pengikut, serta aksi Lihat/Ubah/Hapus dan **Hitung ulang**.
+- Form SPPD mendukung **beberapa pegawai dalam satu SPPD** (kolektif), pengikut tetap terpisah di `sppd_pengikut`.
+  Tampilan memberi peringatan bila pegawai yang dipilih memiliki tujuan berbeda.
+- Sesuai keputusan Bagian 14.9, tombol **Buat SPPD** di halaman Surat Tugas mengelompokkan pegawai berdasarkan
+  tempat/tujuan: sama → satu SPPD kolektif; berbeda → beberapa SPPD (1 pegawai per kelompok). Data lama yang tidak
+  dipakai lagi dihapus saat tombol **Perbarui SPPD** ditekan. Tanpa `perbarui`, backend tetap membalas `409`.
+- Perubahan backend:
+  - Tabel baru `sppd_pegawai` + model `SppdPegawai` + relasi `Sppd::pegawaiBersama()`.
+  - Kolom pivot `surat_tugas_pegawai.tempat_tujuan` (nullable) dan `withPivot` diperbarui.
+  - `SppdRequest` mewajibkan `pegawai` minimal satu dan mencegah duplikat/pegawai utama di luar daftar.
+  - `SppdController` menyimpan daftar pegawai kolektif, menghitung ulang `lama_perjalanan_hari` pada simpan/ubah,
+    serta mengizinkan beberapa SPPD per surat tugas selama tujuannya berbeda.
+  - `SppdResource` menyertakan `pegawai_bersama`, `jumlah_pegawai_bersama`, dan `jumlah_pengikut`.
+- Uji alur: surat tugas 3 pegawai (2 ke `Kecamatan A`, 1 ke `Kecamatan B`) → tombol Buat SPPD menghasilkan
+  `2 SPPD` (`dibuat: 2`), daftar menampilkan `2 pegawai` dan `1 pegawai`, buat ulang `409`, perbarui `200`
+  (`diperbarui: 2`), ubah SPPD kolektif dengan tanggal kembali diubah menghitung ulang menjadi `5 (lima) Hari`,
+  dan pengikut tersimpan di detail.
+- Build frontend sukses (96 modul). Database dikembalikan kosong; server uji dihentikan.
+
+### Fase 6 — Laporan Perjalanan ✅
+- Halaman `LaporanView.vue` (route `/laporan`, nav "Laporan", kartu dashboard): pilih surat tugas, lalu isi laporan
+  sesuai format `acuan-laporan-perjalanan-dinas.md` (bagian I–X).
+- Bagian **IV NAMA PETUGAS** ditampilkan otomatis dari pegawai surat tugas (nama + NIP), tidak diinput manual.
+- Saat laporan belum ada, form diisi otomatis: dasar surat (nomor/tanggal/perihal surat tugas), maksud tujuan,
+  waktu pelaksanaan (rentang tanggal + jam), dan daerah tujuan (gabungan tujuan pegawai, menghormati `tempat_tujuan`
+  per pegawai dari Bagian 14.9). Kota penandatanganan diambil dari Pengaturan Sekolah (read-only).
+- Tombol **Laporan / Ubah Laporan** di daftar Surat Tugas membuka halaman laporan dengan surat terpilih
+  (`/laporan?surat={id}`). Penyimpanan memakai `PUT /surat-tugas/{id}/laporan` (satu laporan per surat tugas).
+- Perubahan backend:
+  - `SuratTugasController::index` menambah `withCount('laporanPerjalanan')`; `SuratTugasResource` menyertakan
+    `jumlah_laporan` untuk penanda di daftar.
+  - `show`/`cetak` kini memuat `sppd.pegawaiBersama` agar data kolektif siap untuk Fase 7.
+  - **Perbaikan bug lama:** data tidak ditemukan membalas `500`, karena Laravel mengubah `ModelNotFoundException`
+    menjadi `NotFoundHttpException` sebelum callback render dijalankan. `bootstrap/app.php` kini menangkap
+    `NotFoundHttpException` (404) dan `HttpException` umum (kode sesuai), sehingga semua endpoint membalas
+    `404 {"pesan":"Data yang diminta tidak ditemukan."}` dengan benar.
+- Uji alur: laporan awal `200` dengan `data: null`, simpan `200` (dasar surat terisi otomatis oleh backend),
+  baca ulang `200`, ubah `200` (id tetap), tanpa `tanggal_laporan` `422` pesan Bahasa Indonesia,
+  `jumlah_laporan: 1` di daftar, cetak `200`, surat/SPPD/pegawai tidak ada `404`, tanpa token `401`.
+- Build frontend sukses (97 modul). Database dikembalikan kosong; server uji dihentikan.
+
+### Fase 7 — Tampilan cetak ✅
+- Template Blade di `resources/views/cetak/` sebagai **sumber tunggal tata letak** (Bagian 8.6): pratinjau/cetak
+  browser dan ekspor PDF (Fase 8) nanti memakai CSS yang sama, tidak ditulis dua kali.
+  - `partials/gaya.blade.php`: CSS cetak bersama — `@page` F4/Folio `215mm 330mm`, margin `15mm 15mm 15mm 20mm`,
+    font Times New Roman/serif, `page-break-after: always`, `break-inside: avoid`; tanpa flexbox/grid.
+  - `partials/kop.blade.php`: logo kiri, tiga baris identitas rata tengah, baris alamat/email, garis ganda tebal-tipis.
+  - `partials/ttd-kepala.blade.php`: blok tanda tangan kepala sekolah; stempel & paraf tampil bila diaktifkan.
+  - `surat-tugas.blade.php`, `sppd-depan.blade.php`, `sppd-belakang.blade.php`, `laporan.blade.php`.
+  - `pratinjau.blade.php`: toolbar pilihan dokumen (Surat Tugas / SPPD / Laporan) + tombol Cetak (`window.print()`);
+    toolbar disembunyikan saat cetak; halaman terakhir yang terlihat tidak memaksa halaman kosong tambahan.
+- SPPD kolektif (Bagian 14.9): butir 2 memuat semua `pegawai_bersama` (bernomor bila >1), butir 3 dirinci per pegawai,
+  satu halaman belakang per SPPD. Tujuan khusus per pegawai ditampilkan di Surat Tugas bila berbeda dari tempat umum.
+  Lembar ke/Kode No selalu tersedia; bila pengaturan mati dibiarkan titik-titik untuk diisi tangan.
+- Route web `GET /cetak/surat-tugas/{suratTugas}` dilindungi middleware `signed`. URL bertanda tangan sementara
+  (berlaku 30 menit) dibuat oleh `GET /api/surat-tugas/{id}/cetak` yang kini menyertakan `url_pratinjau` dan mendukung
+  `?dokumen=` untuk prapilih dokumen. Tautan kedaluwarsa/diubah dibalas halaman ramah `403`.
+- Tombol **Cetak** di `SuratTugasView` (baris + detail), `SppdView` (prapilih SPPD), dan `LaporanView` (prapilih Laporan).
+- `DashboardView.vue` kini memuat panel **Hasil Cetak Terbaru**: pratinjau cetak surat tugas terbaru ditanam dalam
+  `<iframe>` di dashboard (diambil dari `url_pratinjau`) sehingga hasilnya langsung terlihat tanpa membuka menu,
+  dengan tombol **Buka penuh ↗** untuk tab tersendiri saat akan mencetak.
+- **Tata letak antarmuka model dashboard sidebar modern** (catatan historis: saat itu dibuat dengan Tailwind di
+  `App.vue`, lalu diganti dengan komponen Vuetify saat migrasi — lihat sub-bab setelah Fase 7). Mengikuti pola Sneat
+  (https://github.com/themeselection/sneat-vuetify-vuejs-admin-template-free):
+  sidebar kiri **fixed** berisi identitas aplikasi + nama sekolah, enam menu dengan ikon SVG inline (Beranda, Pegawai,
+  Surat Tugas, SPPD, Laporan, Pengaturan), dan penanda menu aktif. Kerangka memakai `h-screen overflow-hidden`:
+  hanya area konten yang discroll, sehingga sidebar tidak ikut bergeser. Info akun dan tombol **Keluar** berada di
+  **dropdown kanan atas header** (nama, `@username`, Keluar; ditutup lewat klik di luar). Header menampilkan judul
+  halaman. Pada layar kecil sidebar menjadi drawer yang dibuka tombol hamburger dan ditutup lewat overlay/perpindahan
+  rute. Halaman Login/Daftar sengaja tanpa sidebar. Z-index: drawer `z-50`, header `z-30`, dropdown `z-50`,
+  modal dialog `z-[60]` agar tidak tertutup sidebar.
+- **Responsivitas seluruh halaman** saat itu mengikuti Tailwind CSS (`sm` 640px, `md` 768px,
+  `lg` 1024px, `xl` 1280px; dokumen: https://tailwindcss.com/docs/responsive-design):
+  - Tabel daftar Pegawai, Surat Tugas, dan SPPD tampil sebagai tabel pada `md` ke atas (`hidden md:block`) dan
+    sebagai **kartu** pada layar hp (`md:hidden`). Aksi pada tabel dibungkus `flex-wrap` agar tidak bertumpuk.
+    Tabel di dalam dialog detail dibungkus `overflow-x-auto`.
+  - Tombol aksi utama lebar penuh di hp (`w-full sm:w-auto`); kolom pencarian dan filter menyesuaikan lebar;
+    baris pagination memakai `flex-wrap`; padding kartu `p-4 sm:p-5/6`.
+  - Dialog form memakai `max-h-[92vh]` + `overflow-y-auto` dan `p-3 sm:p-4` agar bisa digulir di hp.
+  - Panel pratinjau cetak di dashboard memakai tinggi `h-[420px] sm:h-[560px] lg:h-[780px]`.
+  - `index.html` sudah memuat `<meta name="viewport" content="width=device-width, initial-scale=1.0" />`.
+- Perbaikan yang menyertai fase ini:
+  - Middleware session/CSRF dilepas dari grup web (`bootstrap/app.php`) karena aplikasi memakai token Sanctum dan
+    tabel `sessions` memang tidak dibuat. Kelas CSRF Laravel 12 bernama `ValidateCsrfToken` (bukan `VerifyCsrfToken`).
+  - URL logo/stempel memakai `asset('storage/...')` yang mengikuti host permintaan aktif, bukan `APP_URL`, supaya
+    gambar tetap termuat saat aplikasi berjalan di port/IP lain (mis. sidecar Tauri). `php artisan storage:link` dibuat.
+  - `Pegawai::suratTugas()` `withPivot` ditambah `tempat_tujuan` agar konsisten dengan relasi sebaliknya.
+- Uji alur: surat multi-hari (18–20 April) 3 pegawai 2 tujuan → 2 SPPD; pratinjau `200` memuat semua penanda
+  (Surat Tugas, SPPD depan/belakang, Laporan, terbilang "3 (tiga) Hari", rentang "18 s/d 20 April 2026",
+  "Sabtu s/d Senin", `@page 215mm 330mm`, PERHATIAN, PELAPOR, pengikut, pejabat tujuan, tembusan, nama pelapor kapital).
+  Tanda tangan URL diubah → `403` halaman ramah; prapilih `?dokumen=sppd` aktif; perjalanan 1 hari → "1 (satu) Hari"
+  + tanggal tunggal; surat tanpa SPPD/laporan → info "belum dibuat". Opsi gaji/tingkat/paraf/lembar-kode tampil saat
+  diaktifkan. Logo & stempel terunggah → dirender di kop/blok tanda tangan dan dapat diakses `200 image/png`.
+- Build frontend sukses (97 modul). Database dikembalikan kosong; server uji dihentikan.
+
+### Perubahan setelah Fase 7 — Migrasi frontend ke Sneat (Vuetify) ✅
+- Template **Sneat Vuetify Vue JS Admin** (MIT) diunduh pengguna ke `sneat-vuetify-vuejs-admin-template-free-main/`
+  di root proyek. Versi **JavaScript** yang dipakai (bukan TypeScript); versi TypeScript dan arsip unduhan dibiarkan
+  sebagai referensi, bukan bagian dari build.
+- Isi `javascript-version/` disalin ke `frontend-tauri-vue/`, menggantikan frontend Vue 3 + Tailwind 4 sebelumnya.
+  Cadangan frontend lama disimpan sementara di luar proyek (`.../Temp/opencode/frontend-tauri-vue-backup`) dan bukan
+  bagian dari aplikasi. Atribusi ThemeSelection tetap terpasang di `Footer.vue` sesuai ketentuan lisensi MIT.
+- `vite.config.js`: `base: './'`, `build.outDir: '../public/app'`, `emptyOutDir: true` — satu hasil build dipakai
+  baik oleh Tauri maupun Laravel di `/app/`. `axios` ditambahkan ke dependensi.
+- `src/plugins/router/index.js` memakai `createWebHashHistory()` agar tidak memerlukan rewrite server Tauri/Laravel,
+  serta pengaman rute: halaman selain Login dialihkan ke Login bila belum ada token. `routes.js` berisi tujuh rute:
+  Beranda, Pegawai, Surat Tugas, SPPD, Laporan, Pengaturan, dan Login.
+- Tema `src/plugins/vuetify/theme.js` memakai warna utama hijau teal `#0F766E` (turunan `#115E59`/`#0D9488`).
+- Layout Sneat disesuaikan: `DefaultLayoutWithVerticalNav.vue` menampilkan kop "SPPD Sekolah" + nama sekolah dan judul
+  halaman, `NavItems.vue` berisi enam menu utama, `UserProfile.vue` memuat dropdown nama/`@username`, tautan
+  Pengaturan, dan **Keluar**, `Footer.vue` berisi atribusi tema. `App.vue` hanya membungkus `<VApp><RouterView /></VApp>`.
+- Tujuh halaman di-port ke komponen Vuetify tanpa mengubah endpoint/aturan bisnis Fase 3–7:
+  `login.vue` (masuk + pendaftaran awal sekaligus data sekolah), `dashboard.vue` (ringkasan + panel **Hasil Cetak
+  Terbaru** ber-`iframe`), `pegawai.vue`, `surat-tugas.vue`, `sppd.vue`, `laporan.vue`, `pengaturan.vue`, dengan
+  komponen `FormPegawai.vue` dan `PilihPegawaiTugas.vue`. Semua label, pesan validasi, dan komentar tetap Bahasa Indonesia.
+- `src/services/api.js` dan `src/stores/auth.js` / `sekolah.js` dipertahankan apa adanya: token Sanctum, alamat API
+  dari `VITE_API_URL`/localStorage (boleh diubah di Pengaturan), penanganan `401` kembali ke Login, dan unduh berkas.
+- Responsivitas tetap mobile-first lewat utilitas Vuetify: `VRow`/`VCol cols="12" sm="6" md="4"`, tabel
+  `d-none d-md-block` dalam `div.overflow-x-auto`, kartu hp `d-md-none`, dialog `scrollable`, dan tinggi pratinjau
+  `420px` → `560px` → `780px` bertahap.
+- Karena `App.vue` kini hanya membungkus router, penanganan "server belum tersedia" dipindah ke `login.vue`:
+  bila `GET /api/register/status` gagal dengan status jaringan (`0`), halaman menampilkan kartu **Alamat API** yang
+  bisa diubah memakai `aturUrlApi()` lalu **Simpan & coba lagi** — berguna saat Tauri dipindah ke IP host lain.
+- Hasil build: `npm run build` sukses, **369 modul**, hasil langsung ditulis ke `public/app/` (backend tidak perlu
+  menyalin manual). `GET /app/`, `/api/ping`, `/app/loader.css`, dan `/app/favicon.svg` semuanya `200`.
+- Uji render nyata memakai Chrome headless: halaman Login, Beranda (kartu **Hasil Cetak Terbaru** beserta nomor
+  `421.3/021/DPD/2026` dan tombol **Buka penuh**), Pegawai, Surat Tugas, SPPD, Laporan (dengan `?surat=1`, bagian IV
+  dan tombol Simpan tampil), serta Pengaturan semuanya ter-render tanpa pesan gagal. API demo tetap mengembalikan
+  4 pegawai, 1 surat tugas, 2 SPPD, dan URL pratinjau cetak `200`.
+- Peringatan build `./loader.css doesn't exist at build time` bersifat noninformatif: berkas memang berada di
+  `public/loader.css`, ikut tersalin ke `public/app/loader.css`, dan di `<head>` hasil build ditulis sebagai
+  `./loader.css` sehingga tetap termuat di `/app/` maupun Tauri.
+
+### Perapian tampilan setelah tinjauan pengguna ✅
+- Warna utama teal `#0F766E` dipertahankan, tetapi warna status diganti ke nilai yang lebih tenang dan kontras:
+  sukses `#2E7D32`, info `#0284C7`, peringatan `#F59E0B` dengan teks gelap `#1F2937`, galat `#DC2626`.
+  Latar halaman `#F6F8FA`, skala abu-abu `slate`, bayangan kartu diperlembut. Tema gelap ikut diselaraskan.
+- Default komponen Vuetify dirapikan: tombol dan kartu `rounded="lg"`, chip `size="small"`, tabel dan pagination
+  `density="compact"`, dialog selalu `scrollable`, dan alert memakai `variant="tonal"`.
+- Header menampilkan breadcrumb **Beranda › Nama halaman** (kecuali di Beranda, yang menampilkan tagline sistem),
+  dan kop sidebar memakai ikon dokumen di dalam kotak teal sebagai pengganti huruf "S".
+- Halaman/contoh demo Sneat dibuang dari source: delapan halaman contoh, seluruh folder `src/views/`, dan
+  `UpgradeToPro.vue`. Yang tersisa di `src/pages/` hanya tujuh halaman aplikasi.
+- Build ulang sukses (369 modul). Uji Chrome headless mengonfirmasi variabel tema baru aktif, breadcrumb tampil,
+  dan Beranda/Pegawai/Surat Tugas tetap merender tanpa pesan gagal.
+- Perbaikan lanjutan sesuai masukan pengguna:
+  - Teks **Selamat datang** di kartu Beranda awalnya mengikuti warna kartu primary sehingga kurang terbaca.
+    Kini memakai warna putih eksplisit: sapaan `#ffffffd1`, nama `#fff`, nama sekolah `#fffffff0`.
+  - Nama aplikasi di sidebar terpotong karena aturan global Sneat `.app-logo-title` memaksa ukuran `28px` dan
+    huruf kecil. Ditambahkan kelas `judul-aplikasi` yang menimpa aturan itu menjadi `1.0625rem`, huruf normal,
+    `white-space: nowrap`; lebar sidebar juga dinaikkan dari `260px` menjadi `288px` dan ruang nama sekolah
+    dari `10rem` menjadi `13rem` lewat override `$layout-vertical-nav-width` di `@core/scss/base/_variables.scss`.
+- **Perbaikan perpindahan halaman sendiri (loop Login ↔ Dashboard):** interceptor `401` dulu hanya menghapus
+  localStorage dan mengubah `window.location.hash`, sehingga `auth.token` di state tetap terisi dan halaman Login
+  mengira sesi masih aktif lalu memaksa ke Dashboard lagi. Sekarang `api.js` memanggil callback
+  `pasangPenanganSesiBerakhir()` dari `auth.js` (yang menjalankan `hapusSesiLokal()`) dan
+  `pasangPenanganPerluLogin()` dari router (yang memakai `router.replace`). Halaman Login juga **tidak lagi
+  mengalihkan otomatis** ke Beranda: ia menampilkan info "Anda masih masuk sebagai …" dengan tombol
+  **Buka Beranda** bila token masih berlaku.
+- Uji tiga skenario memakai Chrome headless: token sah membuka `/dashboard` → tetap di Beranda; token palsu
+  → diarahkan ke Login dan **tidak kembali** ke Beranda; `/login` dengan token sah → tetap di Login dengan info sesi.
+- **Perapian halaman Login** sesuai masukan pengguna: kop, alert, dan form kini berada dalam satu kartu dengan
+  lebar proporsional (`460px` saat masuk, `900px` saat daftar); penanda huruf "S" diganti ikon dokumen
+  `bx-file-blank` dengan kotak teal; nama pengguna diberi `autofocus`; tombol Memakai ikon (`bx-log-in-circle`,
+  `bx-user-plus`, `bx-refresh`); judul bagian pendaftaran diberi garis teal; dan footer singkat
+  "SPPD Sekolah · Surat Tugas, SPPD, dan Laporan Perjalanan Dinas" ditaruh di bawah kartu. Info sesi aktif
+  kini menggunakan tata letak fleksibel agar tombol **Buka Beranda** tidak mendesak teks.
+- Build ulang sukses (369 modul) dan uji render headless memastikan ikon, kartu, tombol, serta info sesi tampil
+  baik di halaman Login.
+
+### Fase 8 — Ekspor PDF & Word ✅
+- Dependensi baru: `mpdf/mpdf` **8.3.1** dan `phpoffice/phpword` **1.4.0** (`setasign/fpdi` ikut terpasang sebagai
+  dependensi mPDF). Ekstensi PHP yang dipakai: `gd`, `mbstring`, `xml`, `zip`, `fileinfo` — semuanya tersedia.
+- Sumber tata letak tetap tunggal: template Blade baru `resources/views/cetak/ekspor.blade.php` memakai partial
+  yang sama dengan pratinjau (`gaya`, `kop`, `ttd-kepala`, `surat-tugas`, `sppd-depan`, `sppd-belakang`, `laporan`).
+  Tidak ada tata letak dokumen yang ditulis dua kali.
+- Endpoint baru di `routes/api.php` (masih di grup `auth:sanctum`):
+  `GET /api/surat-tugas/{id}/ekspor/pdf` dan `GET /api/surat-tugas/{id}/ekspor/docx`, keduanya menerima
+  `?dokumen=surat_tugas,sppd,laporan`. Controller `EksporController` memvalidasi pilihan (pesan Bahasa Indonesia,
+  `422` bila tidak dikenal atau dokumen belum tersedia), memuat relasi yang sama dengan pratinjau, dan mengirim
+  `Content-Disposition` agar nama berkas mengikuti pola Bagian 8.6.
+- PDF: mPDF dengan `format [215, 330]`, margin kiri `20mm` serta kanan/atas/bawah `15mm`, font `times`, direktori
+  sementara `storage/app/mpdf`. URL gambar dari `asset()` diganti ke path lokal `storage/app/public` sebelum
+  `WriteHTML()`, dan halaman terakhir ditandai `halaman-terakhir` agar tidak ada halaman kosong tambahan.
+- Word: `app/Support/EksporWord.php` menyusun elemen Word nyata (bukan konversi HTML) memakai PhpWord: halaman
+  `21,5 × 33 cm`, margin `2/1,5/1,5/1,5 cm`, Times New Roman 12pt, kop dua garis, tabel berbingkai, tanda tangan,
+  logo/stempel tertanam, dan `addPageBreak()` antar dokumen. Satu `.docx` dapat memuat beberapa dokumen.
+- Frontend: komponen baru `src/components/DialogEkspor.vue` berisi pilihan dokumen (dinonaktifkan bila belum ada)
+  dan pilihan format PDF/Word, dipasang di halaman Surat Tugas, SPPD, dan Laporan. `unduhBerkas()` di `api.js`
+  kini mengambil nama berkas dari header `Content-Disposition` bila nama tidak diberikan.
+- Uji dengan data sementara (2 pegawai, 1 surat tugas, 2 SPPD kolektif, 1 laporan):
+  - PDF gabungan `200`, `54.435` byte, **6 halaman** (1 Surat Tugas + 4 halaman SPPD + 1 Laporan),
+    `MediaBox [0 0 609.449 935.433]` = `215 × 330 mm`.
+  - DOCX gabungan `200`, `11.715` byte, tanda tangan berkas `PK`, `w:pgSz w:w="12188.98" w:h="18708.66"`,
+    memuat judul ketiga dokumen, nama pegawai, dan blok PERHATIAN/PELAPOR.
+  - Setelah logo + stempel diaktifkan: PDF `44.974` byte dengan 2 objek gambar; DOCX `9.079` byte dengan 1
+    berkas `word/media/`; keduanya `200` tanpa error di `storage/logs/laravel.log`.
+  - Validasi `?dokumen=asal` mengembalikan `422` dengan pesan `Pilihan dokumen tidak dikenal: asal.`
+  - `npm run build` sukses, **376 modul**, hasil ditulis ke `public/app/`. Uji Chrome headless menunjukkan tombol
+    **Ekspor** di Surat Tugas/SPPD dan **Ekspor Laporan** di Laporan.
+- Biaya/kuitansi **tetap ditunda**: tidak ada UI, endpoint, kolom baru, maupun teks biaya yang ditambahkan.
+- Database dikembalikan kosong di akhir fase: `users=0 sekolah=0 pegawai=0 surat=0 sppd=0 laporan=0`; logo uji
+  dihapus dan server port `8000` dihentikan.
+
+### Penyesuaian setelah tinjauan Fase 8 ✅
+- Beranda: panel **Hasil Cetak Terbaru** ber-`iframe` dihapus sesuai masukan pengguna, diganti panel **Data Terbaru**.
+  Panel ini menampilkan **maksimal 10 surat tugas terakhir** dalam tabel (layar sedang/besar) dan kartu (hp),
+  dengan kolom nomor, tanggal surat, maksud, status, jumlah pegawai/SPPD/laporan, serta tautan **Lihat semua**.
+- Dashboard tidak lagi memanggil endpoint `/surat-tugas/{id}/cetak` hanya untuk membuat URL pratinjau. Ia memakai
+  hasil `/surat-tugas` yang sudah diurutkan `latest('tanggal_surat')`, lalu memotongnya di sisi tampilan menjadi 10.
+- Cetak tetap membuka tab baru memakai `url_pratinjau` bertanda tangan (berlaku 30 menit, tanpa token, hanya baca).
+  `window.open()` kini memakai argumen ketiga `'noopener'` di `surat-tugas.vue`, `sppd.vue`, dan `laporan.vue`,
+  sehingga tab pratinjau tidak bisa mengakses jendela aplikasi. Aman di desktop, tidak menulis data, dan tab bisa
+  ditutup kapan saja.
+- Uji memakai 12 surat tugas sementara: tepat 10 entri unik tampil (`421.3/UJI-03/2026` s/d `421.3/UJI-12/2026`);
+  teks **Hasil Cetak Terbaru** dan kelas `pratinjau-cetak` tidak lagi ditemukan di DOM. Build sukses (376 modul),
+  lalu database dikembalikan kosong dan server dihentikan.
+- Uji responsivitas lanjutan pada lebar tampilan `1366×768`, `1280×800`, `1920×1080`, dan `2560×1440`:
+  `clientWidth = scrollWidth` (tidak ada gulir horizontal halaman), tabel **Data Terbaru** muat penuh di area konten,
+  dan kartu/tabel Surat Tugas tetap berada di dalam konten. Tabel dashboard dibungkus `overflow-x-auto` sebagai
+  jaga-jaga bila zoom browser dinaikkan. Sidebar otomatis tersembunyi di `1280px` (perilaku bawaan Sneat) dan
+  tampil mulai `1366px`.
+
+### Catatan kelanjutan (24 November 2026)
+- Setelah istirahat, pengguna berkata "lanjut yuk"; perapian Login dianggap diterima dan urutan lanjutan dijalankan:
+  server dihentikan, `php artisan migrate:fresh --force` dijalankan, dan `isi-data-demo.ps1` dihapus.
+- Fase 8 selesai pada hari yang sama; tidak perlu menunggu keesokan harinya.
+- Proyek bukan repo git; semua perubahan hanya tersimpan di filesystem (belum ada commit/push).
+
+### Status berikutnya
+**Fase 9 — Backup/restore & wrapper Tauri:** verifikasi endpoint `POST /backup` dan `/restore` (sudah ada sejak
+Fase 2), lalu bundel PHP portable + folder Laravel sebagai sidecar Tauri v2: start/stop otomatis, health check,
+data di folder AppData, izin HTTP ke IP LAN, alamat API configurable (tanpa hardcode `localhost`), dan installer
+Windows. Fase 10 akan menguji skenario 8 pegawai + perjalanan 3 hari + akses LAN + install bersih.
+
+---
+
+*Akhir dokumen.*

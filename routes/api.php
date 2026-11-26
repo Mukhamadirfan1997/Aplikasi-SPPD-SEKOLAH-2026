@@ -1,0 +1,58 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BackupController;
+use App\Http\Controllers\Api\EksporController;
+use App\Http\Controllers\Api\PegawaiController;
+use App\Http\Controllers\Api\SekolahSettingController;
+use App\Http\Controllers\Api\SppdController;
+use App\Http\Controllers\Api\SuratTugasController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Endpoint publik: health check untuk sidecar dan first-run setup.
+ */
+Route::get('/ping', function (Request $request) {
+    return response()->json([
+        'status' => 'ok',
+        'waktu' => now()->toIso8601String(),
+    ]);
+});
+
+Route::get('/register/status', [AuthController::class, 'status']);
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+/*
+ * Seluruh endpoint lain memerlukan token Sanctum.
+ */
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::post('/ganti-password', [AuthController::class, 'gantiPassword']);
+
+    Route::get('/pengaturan-sekolah', [SekolahSettingController::class, 'index']);
+    Route::put('/pengaturan-sekolah', [SekolahSettingController::class, 'update']);
+    Route::post('/pengaturan-sekolah/logo', [SekolahSettingController::class, 'unggahGambar']);
+
+    // Didaftarkan sebelum apiResource agar tidak tertangkap route {pegawai}.
+    Route::get('/pegawai/template', [PegawaiController::class, 'template']);
+    Route::post('/pegawai/import', [PegawaiController::class, 'import']);
+    Route::apiResource('/pegawai', PegawaiController::class);
+
+    Route::apiResource('/surat-tugas', SuratTugasController::class)
+        ->parameters(['surat-tugas' => 'surat_tugas']);
+    Route::post('/surat-tugas/{surat_tugas}/buat-sppd', [SuratTugasController::class, 'buatSppd']);
+    Route::get('/surat-tugas/{surat_tugas}/laporan', [SuratTugasController::class, 'laporan']);
+    Route::put('/surat-tugas/{surat_tugas}/laporan', [SuratTugasController::class, 'simpanLaporan']);
+    Route::get('/surat-tugas/{surat_tugas}/cetak', [SuratTugasController::class, 'cetak']);
+
+    Route::apiResource('/sppd', SppdController::class);
+
+    Route::get('/backup', [BackupController::class, 'backup']);
+    Route::post('/restore', [BackupController::class, 'restore']);
+
+    // Ekspor PDF/Word (Fase 8) dari template cetak yang sama dengan pratinjau.
+    Route::get('/surat-tugas/{surat_tugas}/ekspor/pdf', [EksporController::class, 'pdf']);
+    Route::get('/surat-tugas/{surat_tugas}/ekspor/docx', [EksporController::class, 'docx']);
+});
