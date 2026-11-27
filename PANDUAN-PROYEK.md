@@ -124,7 +124,7 @@ Akun tunggal: `nama`, `username` (unik), `password`.
 - `lama_perjalanan_hari` = selisih hari + 1, **dihitung di backend**. Tampilkan dengan terbilang: "1 (satu) Hari", "3 (tiga) Hari".
 - **Perjalanan multi-hari:** jika `tanggal_selesai` kosong atau sama dengan `tanggal_pelaksanaan`, perlakukan sebagai 1 hari dan tampilkan satu tanggal ("18 April 2026"). Jika lebih dari 1 hari, tampilkan rentang: "18 s/d 20 April 2026" (bulan sama), "30 April s/d 2 Mei 2026" (bulan beda), dan tahun ditulis di akhir. Kolom "Hari" di Surat Tugas menjadi rentang hari ("Sabtu s/d Senin"). `tanggal_berangkat` dan `tanggal_kembali` di SPPD otomatis terisi dari rentang ini tetapi tetap dapat diubah.
 - `tanggal_selesai` tidak boleh sebelum `tanggal_pelaksanaan`.
-- `jumlah = qty Ã— harga_satuan` **dihitung ulang di backend**; jangan percaya nilai dari frontend. Total biaya = jumlah semua baris.
+- `jumlah = qty × harga_satuan` **dihitung ulang di backend**; jangan percaya nilai dari frontend. Total biaya = jumlah semua baris.
 - Fungsi **terbilang rupiah** (untuk kuitansi) dan **terbilang angka** (lama hari).
 - Format tanggal Indonesia: `18 April 2026` (nama bulan Indonesia, tanpa nol di depan hari).
 - NIP: izinkan 18 digit; tampilkan apa adanya, **jangan** menambah spasi/format.
@@ -310,68 +310,68 @@ di area utama yang dapat discroll sendiri; drawer pada layar kecil. Halaman masu
 mobile-first** dengan grid Vuetify (`VRow`/`VCol cols="12" sm="6" md="4"`): tabel (`d-none d-md-block`, dibungkus
 `overflow-x-auto`) berubah menjadi kartu (`d-md-none`) di layar hp. Formulir ringkas dengan label jelas, pesan validasi
 per kolom dalam Bahasa Indonesia, tombol simpan yang menunjukkan status memuat, dialog konfirmasi untuk hapus, tampilan
-nyaman di layar laptop sekolah (1366Ã—768) maupun ponsel. Warna utama tema diubah ke hijau teal `#0F766E`.
+nyaman di layar laptop sekolah (1366×768) maupun ponsel. Warna utama tema diubah ke hijau teal `#0F766E`.
 
 ## 10. Struktur Folder
 
 ```text
 sppd-sekolah/
-â”œâ”€â”€ backend-laravel/
-â”‚   â”œâ”€â”€ app/
-â”‚   â”‚   â”œâ”€â”€ Http/
-â”‚   â”‚   â”‚   â”œâ”€â”€ Controllers/Api/
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ AuthController.php
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ SekolahSettingController.php
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ PegawaiController.php
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ SuratTugasController.php
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ SppdController.php
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ LaporanPerjalananController.php
-â”‚   â”‚   â”‚   â”‚   â”œâ”€â”€ BackupController.php
-â”‚   â”‚   â”‚   â”‚   â””â”€â”€ ExportController.php        # ekspor PDF & Word
-â”‚   â”‚   â”‚   â”œâ”€â”€ Requests/
-â”‚   â”‚   â”‚   â””â”€â”€ Resources/
-â”‚   â”‚   â”œâ”€â”€ Models/
-â”‚   â”‚   â”‚   â”œâ”€â”€ SekolahSetting.php
-â”‚   â”‚   â”‚   â”œâ”€â”€ Pegawai.php
-â”‚   â”‚   â”‚   â”œâ”€â”€ SuratTugas.php
-â”‚   â”‚   â”‚   â”œâ”€â”€ Sppd.php
-â”‚   â”‚   â”‚   â”œâ”€â”€ SppdPengikut.php
-â”‚   â”‚   â”‚   â”œâ”€â”€ SppdBiaya.php                 # ditunda, belum dipakai
-â”‚   â”‚   â”‚   â””â”€â”€ LaporanPerjalanan.php
-â”‚   â”‚   â””â”€â”€ Support/Terbilang.php        # terbilang angka & rupiah, tanggal Indonesia
-â”‚   â”œâ”€â”€ config/cors.php
-â”‚   â”œâ”€â”€ resources/views/cetak/           # template Blade: kop, surat tugas, sppd depan/belakang, laporan
-â”‚   â”œâ”€â”€ database/{migrations,seeders}/
-â”‚   â””â”€â”€ routes/api.php
-â””â”€â”€ frontend-tauri-vue/
-    â”œâ”€â”€ src-tauri/
-    â”‚   â”œâ”€â”€ capabilities/
-    â”‚   â”œâ”€â”€ binaries/                    # PHP portable (sidecar)
-    â”‚   â””â”€â”€ tauri.conf.json
-    â””â”€â”€ src/
-        â”œâ”€â”€ services/api.js
-        â”œâ”€â”€ router/index.js
-        â”œâ”€â”€ stores/                      # Pinia (opsional)
-        â”œâ”€â”€ utils/                       # format tanggal, terbilang
-        â”œâ”€â”€ components/
-        â”‚   â”œâ”€â”€ PilihPegawaiTugas.vue    # pilih banyak pegawai + kolom tugas
-        â”‚   â”œâ”€â”€ SppdForm.vue
-        â”‚   â”œâ”€â”€ BiayaDinamis.vue              # ditunda (fase 11), jangan dibuat dulu
-        â”‚   â”œâ”€â”€ KopSurat.vue
-        â”‚   â”œâ”€â”€ PrintSuratTugas.vue
-        â”‚   â”œâ”€â”€ PrintSppdDepan.vue
-        â”‚   â”œâ”€â”€ PrintSppdBelakang.vue
-        â”‚   â””â”€â”€ PrintLaporan.vue
-        â”œâ”€â”€ views/
-        â”‚   â”œâ”€â”€ LoginView.vue
-        â”‚   â”œâ”€â”€ DashboardView.vue
-        â”‚   â”œâ”€â”€ PegawaiView.vue
-        â”‚   â”œâ”€â”€ SuratTugasView.vue
-        â”‚   â”œâ”€â”€ SppdView.vue
-        â”‚   â”œâ”€â”€ LaporanView.vue
-        â”‚   â”œâ”€â”€ PengaturanSekolahView.vue
-        â”‚   â””â”€â”€ CadanganView.vue
-        â””â”€â”€ App.vue
+├── backend-laravel/
+│   ├── app/
+│   │   ├── Http/
+│   │   │   ├── Controllers/Api/
+│   │   │   │   ├── AuthController.php
+│   │   │   │   ├── SekolahSettingController.php
+│   │   │   │   ├── PegawaiController.php
+│   │   │   │   ├── SuratTugasController.php
+│   │   │   │   ├── SppdController.php
+│   │   │   │   ├── LaporanPerjalananController.php
+│   │   │   │   ├── BackupController.php
+│   │   │   │   └── ExportController.php        # ekspor PDF & Word
+│   │   │   ├── Requests/
+│   │   │   └── Resources/
+│   │   ├── Models/
+│   │   │   ├── SekolahSetting.php
+│   │   │   ├── Pegawai.php
+│   │   │   ├── SuratTugas.php
+│   │   │   ├── Sppd.php
+│   │   │   ├── SppdPengikut.php
+│   │   │   ├── SppdBiaya.php                 # ditunda, belum dipakai
+│   │   │   └── LaporanPerjalanan.php
+│   │   └── Support/Terbilang.php        # terbilang angka & rupiah, tanggal Indonesia
+│   ├── config/cors.php
+│   ├── resources/views/cetak/           # template Blade: kop, surat tugas, sppd depan/belakang, laporan
+│   ├── database/{migrations,seeders}/
+│   └── routes/api.php
+└── frontend-tauri-vue/
+    ├── src-tauri/
+    │   ├── capabilities/
+    │   ├── binaries/                    # PHP portable (sidecar)
+    │   └── tauri.conf.json
+    └── src/
+        ├── services/api.js
+        ├── router/index.js
+        ├── stores/                      # Pinia (opsional)
+        ├── utils/                       # format tanggal, terbilang
+        ├── components/
+        │   ├── PilihPegawaiTugas.vue    # pilih banyak pegawai + kolom tugas
+        │   ├── SppdForm.vue
+        │   ├── BiayaDinamis.vue              # ditunda (fase 11), jangan dibuat dulu
+        │   ├── KopSurat.vue
+        │   ├── PrintSuratTugas.vue
+        │   ├── PrintSppdDepan.vue
+        │   ├── PrintSppdBelakang.vue
+        │   └── PrintLaporan.vue
+        ├── views/
+        │   ├── LoginView.vue
+        │   ├── DashboardView.vue
+        │   ├── PegawaiView.vue
+        │   ├── SuratTugasView.vue
+        │   ├── SppdView.vue
+        │   ├── LaporanView.vue
+        │   ├── PengaturanSekolahView.vue
+        │   └── CadanganView.vue
+        └── App.vue
 ```
 
 ## 11. Konvensi Kode
@@ -402,9 +402,14 @@ sppd-sekolah/
 - Perjalanan bisa **1 hari atau beberapa hari** (Bagian 6 dan 8).
 - **Kuitansi dan rincian biaya ditunda**, belum dibutuhkan (Bagian 4 butir 5, Bagian 8.5).
 - **Ekspor PDF dan Word dibutuhkan** selain cetak (Bagian 8.6).
+- **Stempel, paraf, kode nomor, dan "Lembar ke" bersifat OPSIONAL, default MATI, dan keputusan ini FINAL
+  untuk v1.0.0.** Tempatnya tetap disediakan di tata letak agar dapat diisi tangan; pengguna dapat
+  mengaktifkannya di Pengaturan Sekolah bila dinas menghendaki. Tidak ada lagi keputusan terbuka mengenai
+  keempat elemen ini.
 
 **Masih terbuka (jangan berasumsi, buat opsional/dapat diatur):**
-- Apakah dinas mewajibkan **stempel, kode nomor, lembar ke berapa, atau paraf**. Sementara semuanya opsional dan default mati (Bagian 5 dan 8). Jika pemilik proyek sudah tahu jawabannya, perbarui dokumen ini.
+- Tidak ada keputusan yang menghambat rilis v1.0.0. Pertanyaan tentang kuitansi/rincian biaya tetap ditunda
+  seperti tercatat di Bagian 4 butir 5 dan Bagian 8.5.
 
 ---
 
@@ -850,11 +855,84 @@ peringatan sebelum memulihkan, dan pengingat bila cadangan terakhir lebih dari 7
   1.319 ms (47.960 byte) dan Word 788 ms (9.571 byte). Dua unduhan PDF bersamaan sama-sama berhasil
   (1.343 ms dan 2.377 ms) — antrean proses tunggal membuat permintaan kedua lebih lambat, bukan gagal.
 
-### Status berikutnya
-**Fase 10 — Pengujian akhir:** skenario 1 Surat Tugas dengan 8 pegawai (1 Surat Tugas, 8 SPPD depan+belakang,
-1 Laporan), perjalanan 3 hari, dan akses dari dua perangkat fisik LAN bersamaan (uji ekspor PDF/Word dari
-keduanya). Bukti install bersih, data bertahan reinstall, PDF/Word lewat LAN, dan dua unduhan paralel sudah
-dicatat di Fase 9.
+### Fase 10 — Pengujian akhir v1.0.0 ✅ (27 November 2026)
+
+Fase ini **tidak menambah fitur**. Isinya pengujian aplikasi terpasang, perbaikan bug yang ditemukan, dan
+bukti serah terima. Istilah status: **LULUS**, **GAGAL-DIPERBAIKI** (ditemukan gagal lalu diperbaiki dan
+diuji ulang), dan **BELUM DIUJI** (tidak dapat dilakukan pada lingkungan uji, disertai alasan).
+
+**Lingkungan uji.** Aplikasi v1.0.0 terpasang di `%LOCALAPPDATA%\SPPD Sekolah`, data di
+`%APPDATA%\id.sch.sppd.sekolah`, server `http://127.0.0.1:8000` (LAN `http://192.168.1.116:8000`).
+Data contoh: **12 pegawai**, **3 surat tugas**, **4 SPPD**, **2 laporan**.
+
+- `800/001/SD-TY.1/2026` — **final**, 1 hari (`Selasa, 1 Desember 2026`), **8 pegawai**, 1 SPPD kolektif,
+  1 laporan.
+- `800/002/SD-TY.1/2026` — draf, **3 hari** (`Sabtu s/d Senin`, 5–7 Desember 2026), 2 pegawai, 1 SPPD,
+  1 laporan. Pratinjau memuat teks **"Sabtu s/d Senin"** dan **"3 (tiga) Hari"**.
+- `800/003/SD-TY.1/2026` — draf, 4 pegawai, **2 tujuan berbeda** → **2 SPPD** bernomor
+  `800/003/SD-TY.1/2026-1` dan `-2`.
+
+**Bug yang ditemukan dan diperbaiki pada Fase 10.**
+
+| Temuan | Perbaikan | Status |
+|---|---|---|
+| Perangkat LAN membuka `/` melihat halaman sambutan Laravel, bukan aplikasi | `routes/web.php`: `/` dialihkan ke `/app/` | **GAGAL-DIPERBAIKI** — `/` → `302 /app`, `/app` → `200` |
+| Tombol **Cetak** tidak membuka apa pun di Tauri (`window.open` tidak didukung WebView2) | Perintah Rust `buka_di_browser`, lalu jendela internal `buka_pratinjau` | **GAGAL-DIPERBAIKI** — jendela `Pratinjau Cetak - SPPD Sekolah` terbuka dan dialog cetak muncul |
+| Jendela pratinjau sempat putih karena pembuatan WebView2 dari command sinkron deadlock | `buka_pratinjau` dijadikan `async`, jendela dipakai ulang lewat `navigate` | **GAGAL-DIPERBAIKI** — pratinjau terisi dan dialog cetak tampil |
+| Menutup jendela pratinjau ikut mematikan server/aplikasi | Hanya jendela `main` yang memanggil `matikan_server`; pratinjau ditutup saat main ditutup | **GAGAL-DIPERBAIKI** — setelah pratinjau ditutup, `GET /api/ping` tetap `200` |
+| Tombol Cetak membalas **"Data tidak valid"** | Frontend mengirim `langsung: 1`; validasi menerima `1/0/true/false` lewat `boolean()` | **GAGAL-DIPERBAIKI** — keempat nilai diuji `200` |
+| Hasil cetak berpotensi memuat tanggal/judul halaman bawaan browser | `@page` margin `0`; margin dokumen dipindah ke `padding` `.halaman` saat cetak | **GAGAL-DIPERBAIKI** — PDF uji 7 halaman, tidak ada halaman kosong |
+| Nama pegawai id 4 mengandung karakter tak terlihat U+200C di awal | Karakter zero-width dibersihkan dari data contoh (`ENDAH SURYANTI,S.Pd.SD`) | **GAGAL-DIPERBAIKI** (data); sanitasi impor otomatis belum ditambahkan |
+
+**Hasil pengujian.**
+
+| No | Uji | Status | Bukti / alasan |
+|---|---|---|---|
+| A1 | Data contoh 8 pegawai, 3 hari, 2 tujuan | **LULUS** | 12 pegawai; surat 3 hari `Sabtu s/d Senin` + `3 (tiga) Hari`; 2 tujuan → 2 SPPD `-1`/`-2` |
+| A2 | 8 pegawai dimasukkan lewat antarmuka | **BELUM DIUJI** | Data contoh 8 pegawai dibuat lewat API; sesi desktop terputus saat pengujian sehingga entri 8 pegawai lewat UI belum terekam |
+| A3 | Surat final menolak perubahan | **LULUS** | `PUT` tanpa `kembalikan_ke_draf` → `403` "Surat tugas berstatus final tidak dapat diubah" |
+| A4 | Kembalikan ke draf, ubah, buat SPPD, laporan | **LULUS** | `PUT` dengan `kembalikan_ke_draf` → `200`, status `draf`; `buat-sppd` → `200` (1 SPPD); laporan → `200` |
+| A5 | Hapus surat tanpa sisa (cascade) | **LULUS** | Sebelum hapus `sppd=1, laporan=1, pivot=1`; sesudah `0,0,0`; detail → `404` |
+| B1 | Pratinjau cetak di jendela aplikasi sendiri | **LULUS** | Jendela Tauri `Pratinjau Cetak - SPPD Sekolah`; dialog cetak WebView2 muncul, bukan Chrome eksternal |
+| B2 | Ukuran F4 215 × 330 mm, tanpa halaman kosong | **LULUS** | Cetak Chrome headless: **7 halaman**, `MediaBox [0 0 609.12 935.04]` = 215,00 × 330,00 mm; aliran isi halaman 1,4–16,6 KB (tanda tangan/tembusan), bukan halaman kosong |
+| B3 | Cetak ke printer F4 fisik, periksa margin/skala | **BELUM DIUJI** | Tidak ada printer F4 terpasang; dialog hanya menyediakan **Microsoft Print to PDF** |
+| B4 | Bandingkan PDF/Word dengan cetak | **LULUS (PDF)** / **BELUM DIUJI (visual)** | PDF ekspor **7 halaman**, `MediaBox [0 0 609.449 935.433]` = 215 × 330 mm, sama dengan cetak; Word 90.385 byte, ukuran halaman `21,5 × 33 cm`; perbandingan visual dengan Word/printer belum dilakukan |
+| B5 | Nama berkas dengan karakter khusus | **LULUS** | Maksud `Rapat "Kurikulum" / Evaluasi: 50% & <Uji>`, pegawai `UJI / BUDI ? * " : < > |` → `SPPD_uji-budi_rapat-kurikulum-evaluasi-50-uji-1_20261201.pdf` (tanpa karakter terlarang) |
+| C1 | Akses dari perangkat lain via Wi-Fi + dua perangkat | **BELUM DIUJI** | Tidak ada perangkat fisik kedua pada pengujian ini; Fase 9 mencatat PDF/Word lewat LAN dan dua unduhan paralel berhasil |
+| C2 | Firewall akun standar vs admin | **BELUM DIUJI** | Memerlukan akun Windows kedua/perangkat lain; tidak tersedia |
+| C3 | Instalasi bersih tanpa PHP di PATH | **LULUS** | Fase 9: installer 86,64 MiB dipasang `/S`, migrasi 14 berkas, `ping 200`, PHP dari `%LOCALAPPDATA%` |
+| C4 | Catatan SmartScreen di README | **LULUS** | Bagian **Peringatan Windows SmartScreen** ditambahkan ke `README.md` |
+| C5 | Pembaruan 1.0.1 + migrasi di atas data lama | **BELUM DIUJI** | Belum ada build 1.0.1; Fase 10 tidak menambah fitur/migrasi baru |
+| C6 | Restore di instalasi bersih (logo/stempel/akun lama) | **BELUM DIUJI** | Restore pada instalasi yang sama lulus di Fase 9; restore di instalasi bersih belum diulang |
+| C7 | Matikan paksa / cabut jaringan saat ekspor | **BELUM DIUJI** | Fase 9 menguji paksa tutup dan pembersihan proses yatim; pencabutan jaringan saat ekspor belum diuji |
+| D1 | Peringatan first-run tampil | **LULUS** | DB sementara kosong + Chrome headless: teks **"Daftarkan akun sekarang di komputer ini."** dan formulir data sekolah tampil |
+| D2 | `POST /register` sekali saja | **LULUS** | DB baru: pertama `201`, kedua `403`; status berubah `tersedia: true` → `false` |
+| D3 | Tanpa token semua endpoint terlindungi → `401` | **LULUS** | 36 dari 36 endpoint (auth, pengaturan, pegawai, surat, SPPD, laporan, cetak, backup, restore, server-info, ekspor) → `401` |
+| D4 | URL pratinjau diubah/kedaluwarsa → `403` | **LULUS** | URL sah `200`; ID diubah `403`; parameter diubah `403`; tanda tangan rusak `403`; kedaluwarsa `403` |
+| D5 | Tidak ada kunci/rahasia di installer/repo; `APP_DEBUG` mati | **LULUS** | Tidak ada `.env` di folder instalasi/staging; `.env` tidak dilacak git; tidak ada `APP_KEY=base64` di berkas terlacak; `.env` data berisi `APP_DEBUG=false` |
+| E1 | `PANDUAN-PENGGUNA.md` untuk staf TU | **LULUS** | Panduan 15 bagian: first-run, pegawai, surat, SPPD, laporan, cetak F4, ekspor, cadangan, LAN, pemasangan, masalah |
+| E2 | Dokumen UTF-8 dan karakter rusak dirapikan | **LULUS** | `PANDUAN-PROYEK.md` UTF-8 valid; mojibake pohon folder dipulihkan (`├──`, `│`, `└──`); `Ã—` → `×`; tidak ada `â`/`Ã`/U+FFFD |
+| E3 | Salin repo ke lokasi cadangan luar komputer + tag `v1.0.0` | **SEBAGIAN** | Commit dan tag dibuat; lokasi cadangan luar komputer menunggu lokasi dari pengguna (lihat catatan rilis) |
+
+**Catatan rilis.**
+
+- Pratinjau cetak kini memakai jendela internal Tauri. Perilaku lama yang disebut pada Fase 7–8
+  ("tab baru browser", `window.open`) **tidak berlaku lagi** untuk aplikasi desktop; di akses LAN
+  lewat browser, pratinjau tetap memakai tab browser biasa.
+- Tombol **Cetak** di halaman Surat Tugas memilih **semua** dokumen yang tersedia. Untuk memilih sebagian,
+  batalkan dialog cetak, ubah centang di toolbar pratinjau, lalu klik **Cetak** di toolbar tersebut.
+- Halaman terakhir setiap dokumen tidak memaksa halaman kosong; penanda `halaman-terakhir` ditambahkan
+  sebelum dialog cetak.
+- Data contoh dan akun pengguna **tidak dihapus** oleh installer. Cadangan tetap wajib dibuat sebelum
+  pembaruan besar.
+
+### Status serah terima v1.0.0
+
+- Seluruh kode Fase 1–10, panduan proyek, panduan pengguna, dan README berada di repo git.
+- Installer final dibangun ulang setelah perbaikan Fase 10 dan diuji pasang.
+- Tag rilis `v1.0.0` dibuat pada commit serah terima.
+- Salinan repo untuk cadangan luar komputer disiapkan sebagai arsip; lokasi tujuan (flash disk/cloud)
+  ditentukan pengguna.
 
 ---
 

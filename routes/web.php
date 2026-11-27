@@ -4,9 +4,12 @@ use App\Http\Controllers\CetakController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+/*
+ * Halaman utama diarahkan ke aplikasi Vue. Sebelumnya route ini menampilkan
+ * halaman selamat datang Laravel, sehingga perangkat LAN yang membuka
+ * http://IP-HOST:PORT melihat halaman bawaan, bukan aplikasi SPPD.
+ */
+Route::get('/', fn () => redirect('/app/'));
 
 /*
  * Cadangan gambar (logo/stempel) bila symlink public/storage tidak tersedia

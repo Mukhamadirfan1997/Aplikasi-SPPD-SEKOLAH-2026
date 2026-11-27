@@ -73,6 +73,23 @@ Catatan build:
 - Installer memakai mode **currentUser** (tidak perlu hak administrator) dengan bahasa Indonesia.
 - Butuh koneksi internet pada build pertama untuk mengunduh PHP dan komponen NSIS.
 
+## Peringatan Windows SmartScreen
+
+Installer v1.0.0 **belum ditandatangani secara digital** (belum memakai sertifikat code signing berbayar).
+Karena itu Windows dapat menampilkan layar biru **"Windows protected your PC"** saat installer pertama kali
+dijalankan. Ini normal untuk aplikasi yang baru diunduh dan belum dikenal Microsoft, bukan tanda bahwa
+berkasnya rusak.
+
+Cara melanjutkan:
+
+1. Klik **More info** / **Informasi selengkapnya**.
+2. Periksa nama berkas dan penerbit yang tampil, lalu klik **Run anyway** / **Tetap jalankan**.
+3. Bila muncul pertanyaan UAC, pilih **Yes** hanya bila Anda memasang dari berkas yang Anda percaya.
+
+Selalu jalankan installer yang diperoleh langsung dari pembuat aplikasi (guru/TU/panitia), bukan dari
+situs tidak dikenal. Bila sekolah ingin menghilangkan peringatan ini, installer perlu ditandatangani dengan
+sertifikat code signing dan dibangun ulang.
+
 ## Lokasi data saat aplikasi terpasang
 
 ```text

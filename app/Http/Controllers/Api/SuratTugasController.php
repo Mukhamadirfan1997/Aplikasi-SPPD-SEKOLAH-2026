@@ -294,6 +294,8 @@ class SuratTugasController extends Controller
     {
         $validasi = Validator::make($request->all(), [
             'dokumen' => ['nullable', 'string', 'max:100'],
+            // Nilai boleh "1", "0", "true", atau "false"; dioleh lewat boolean().
+            'langsung' => ['sometimes'],
         ]);
 
         if ($validasi->fails()) {
@@ -312,6 +314,15 @@ class SuratTugasController extends Controller
 
         if ($dokumen !== '') {
             $parameter['dokumen'] = $dokumen;
+        }
+
+        /*
+         * Saat tombol Cetak ditekan, sertakan penanda agar halaman pratinjau
+         * langsung membuka dialog cetak/simpan PDF di browser. Bila pengguna
+         * hanya ingin melihat pratinjau, penanda ini tidak dikirim.
+         */
+        if ($request->boolean('langsung')) {
+            $parameter['langsung'] = 1;
         }
 
         return response()->json([

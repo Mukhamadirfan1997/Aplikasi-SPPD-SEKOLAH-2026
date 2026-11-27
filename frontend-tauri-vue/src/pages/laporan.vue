@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import DialogEkspor from '@/components/DialogEkspor.vue'
 import http from '@/services/api'
 import { muatSekolah, sekolah } from '@/stores/sekolah'
+import { bukaUrl } from '@/utils/tauri'
 
 const hariIni = new Date().toISOString().slice(0, 10)
 const route = useRoute()
@@ -147,8 +148,8 @@ function eksporBerhasil(pesan) {
 async function cetakLaporan() {
   pesanError.value = ''
   try {
-    const respon = await http.get(`/surat-tugas/${idSurat.value}/cetak`, { params: { dokumen: 'laporan' } })
-    window.open(respon.data.data.url_pratinjau, '_blank', 'noopener')
+    const respon = await http.get(`/surat-tugas/${idSurat.value}/cetak`, { params: { dokumen: 'laporan', langsung: 1 } })
+    await bukaUrl(respon.data.data.url_pratinjau)
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal menyiapkan pratinjau cetak.'
   }

@@ -11,6 +11,14 @@
     <title>Pratinjau Cetak — {{ $surat->nomor_surat_tugas }}</title>
     @include('cetak.partials.gaya')
     <style>
+        /*
+         * Cetak dari WebView2/browser: margin 0 pada @page menghilangkan
+         * header/footer bawaan browser (tanggal, judul, nomor halaman) yang
+         * tidak boleh ikut tercetak pada dokumen resmi. Margin dokumen asli
+         * dipindahkan ke padding .halaman saat mencetak.
+         */
+        @page { size: 215mm 330mm; margin: 0; }
+
         /* Gaya layar (tidak ikut tercetak) */
         body { background: #e5e7eb; margin: 0; }
         .toolbar {
@@ -40,7 +48,8 @@
             .tanpa-cetak { display: none !important; }
             .pratinjau { padding: 0; }
             .halaman {
-                width: auto; min-height: 0; margin: 0; padding: 0;
+                width: auto; min-height: 0; margin: 0;
+                padding: 15mm 15mm 15mm 20mm;
                 box-shadow: none;
             }
         }
@@ -113,6 +122,16 @@
             document.getElementById(idKotak)?.addEventListener('change', terapkanPilihan);
         }
         terapkanPilihan();
+
+        /*
+         * Dibuka lewat tombol Cetak (parameter langsung=1): buka dialog
+         * cetak/simpan PDF otomatis setelah font dan gambar selesai dimuat.
+         */
+        if ({{ request()->boolean('langsung') ? 'true' : 'false' }}) {
+            window.addEventListener('load', () => {
+                setTimeout(() => window.print(), 400);
+            });
+        }
 
         // Halaman terakhir yang terlihat tidak boleh memaksa halaman kosong tambahan.
         window.addEventListener('beforeprint', () => {

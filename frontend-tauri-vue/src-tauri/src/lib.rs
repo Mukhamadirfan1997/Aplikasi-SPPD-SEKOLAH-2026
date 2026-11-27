@@ -11,7 +11,7 @@ use std::{
 
 use base64::Engine;
 use serde::Serialize;
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_shell::{process::CommandChild, process::CommandEvent, ShellExt};
 
 /// Status server PHP yang dibaca layar "Menyiapkan aplikasi...".
@@ -40,6 +40,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -86,14 +87,26 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            // Hanya jendela utama yang menghentikan server. Menutup jendela
+            // pratinjau tidak boleh mematikan aplikasi/server.
+            if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+            {
+                // Jendela pratinjau cetak ikut ditutup agar aplikasi benar-benar
+                // berhenti saat jendela utama ditutup.
+                if let Some(pratinjau) = window.app_handle().get_webview_window("pratinjau-cetak") {
+                    let _ = pratinjau.close();
+                }
+
                 matikan_server(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
             status_server,
             mulai_ulang_aplikasi,
-            buka_folder_log
+            buka_folder_log,
+            buka_pratinjau,
+            buka_di_browser
         ])
         .build(tauri::generate_context!())
         .expect("gagal membangun aplikasi Tauri");
@@ -138,6 +151,55 @@ fn buka_folder_log(app: tauri::AppHandle) -> Result<(), String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Buka pratinjau cetak di jendela aplikasi sendiri (WebView2), bukan di
+/// browser luar. Jendela yang sudah ada dipakai ulang dan diarahkan ke URL baru.
+///
+/// Command ini sengaja `async`: pembuatan jendela WebView2 di Windows bisa
+/// deadlock bila dipanggil dari command sinkron, dan gejalanya jendela putih
+/// tanpa isi.
+#[tauri::command]
+async fn buka_pratinjau(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("Alamat pratinjau tidak valid.".to_string());
+    }
+
+    let alamat = url
+        .parse::<tauri::Url>()
+        .map_err(|e| format!("Alamat pratinjau tidak valid: {e}"))?;
+
+    if let Some(jendela) = app.get_webview_window("pratinjau-cetak") {
+        jendela
+            .navigate(alamat)
+            .map_err(|e| format!("Gagal membuka pratinjau: {e}"))?;
+        let _ = jendela.set_focus();
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(&app, "pratinjau-cetak", WebviewUrl::External(alamat))
+        .title("Pratinjau Cetak - SPPD Sekolah")
+        .inner_size(1100.0, 850.0)
+        .min_inner_size(760.0, 560.0)
+        .center()
+        .build()
+        .map_err(|e| format!("Gagal membuka pratinjau: {e}"))?;
+
+    Ok(())
+}
+
+/// Buka URL di browser bawaan Windows (cadangan bila jendela pratinjau gagal).
+#[tauri::command]
+fn buka_di_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("Alamat pratinjau tidak valid.".to_string());
+    }
+
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Gagal membuka browser: {e}"))
 }
 
 /// Siapkan folder data pengguna (AppData) agar data aman saat pembaruan.

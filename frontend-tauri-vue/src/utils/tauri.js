@@ -22,3 +22,27 @@ export async function dialogTauri() {
 
   return import('@tauri-apps/plugin-dialog')
 }
+
+/**
+ * Buka pratinjau cetak. Di dalam Tauri, pratinjau tampil pada jendela aplikasi
+ * sendiri agar dialog cetak WebView2 bisa dipakai. Bila pembuatan jendela
+ * gagal, URL dicoba dibuka di browser bawaan sebagai cadangan.
+ */
+export async function bukaUrl(url) {
+  if (!url)
+    return
+
+  if (adalahTauri()) {
+    try {
+      await panggilTauri('buka_pratinjau', { url })
+      return
+    }
+    catch (galat) {
+      console.warn('Jendela pratinjau gagal dibuka, memakai browser:', galat)
+      await panggilTauri('buka_di_browser', { url })
+      return
+    }
+  }
+
+  window.open(url, '_blank', 'noopener')
+}

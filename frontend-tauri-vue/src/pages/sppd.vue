@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import DialogEkspor from '@/components/DialogEkspor.vue';
 import http from '@/services/api';
 import { muatSekolah, sekolah } from '@/stores/sekolah';
+import { bukaUrl } from '@/utils/tauri';
 
 const hariIni = new Date().toISOString().slice(0, 10);
 
@@ -320,8 +321,8 @@ function eksporBerhasil(pesan) {
 async function cetakSppd(sppd) {
     pesanError.value = '';
     try {
-        const respon = await http.get(`/surat-tugas/${sppd.surat_tugas_id}/cetak`, { params: { dokumen: 'sppd' } });
-        window.open(respon.data.data.url_pratinjau, '_blank', 'noopener');
+        const respon = await http.get(`/surat-tugas/${sppd.surat_tugas_id}/cetak`, { params: { dokumen: 'sppd', langsung: 1 } });
+        await bukaUrl(respon.data.data.url_pratinjau);
     } catch (gagal) {
         pesanError.value = gagal.pesan || 'Gagal menyiapkan pratinjau cetak.';
     }
