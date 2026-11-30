@@ -134,8 +134,12 @@ function jalankanAksiPegawai(pegawai, kunci) {
 }
 
 async function unduhTemplate(format) {
+  pesanError.value = ''
+  pesanBerhasil.value = ''
+
   try {
-    await unduhBerkas(`/pegawai/template?format=${format}`, `template-pegawai.${format}`)
+    const tersimpan = await unduhBerkas(`/pegawai/template?format=${format}`, `template-pegawai.${format}`)
+    if (tersimpan) pesanBerhasil.value = `Template ${format.toUpperCase()} berhasil disimpan.`
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal mengunduh template.'
   }

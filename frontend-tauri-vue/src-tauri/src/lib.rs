@@ -103,6 +103,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             status_server,
+            simpan_berkas_unduhan,
             mulai_ulang_aplikasi,
             buka_folder_log,
             buka_pratinjau,
@@ -122,6 +123,16 @@ pub fn run() {
 #[tauri::command]
 fn status_server(state: tauri::State<'_, AppState>) -> StatusServer {
     state.status.lock().unwrap().clone()
+}
+
+/// Simpan berkas unduhan ke lokasi yang dipilih pengguna lewat dialog simpan.
+#[tauri::command]
+fn simpan_berkas_unduhan(path: String, isi: Vec<u8>) -> Result<(), String> {
+    if path.trim().is_empty() {
+        return Err('Lokasi penyimpanan tidak boleh kosong.'.into());
+    }
+
+    fs::write(&path, isi).map_err(|galat| format!("Berkas gagal disimpan: {galat}"))
 }
 
 /// Hentikan lalu jalankan ulang server PHP (dipakai setelah restore data).

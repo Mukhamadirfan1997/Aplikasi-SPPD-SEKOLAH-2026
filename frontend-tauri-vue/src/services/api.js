@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { dialogTauri, panggilTauri } from '@/utils/tauri';
 
 const KUNCI_TOKEN = 'sppd_token';
 const KUNCI_PENGGUNA = 'sppd_pengguna';
@@ -85,9 +86,35 @@ http.interceptors.response.use(
 );
 
 /**
- * Simpan blob yang sudah diterima menjadi berkas unduhan.
+ * Simpan blob yang sudah diterima. Di aplikasi Tauri, pengguna memilih sendiri
+ * lokasi dan nama berkas lewat dialog simpan; di browser tetap memakai unduhan
+ * bawaan. Mengembalikan true bila berkas disimpan, false bila dibatalkan.
  */
-export function simpanBlob(data, namaBerkas = 'unduhan') {
+export async function simpanBlob(data, namaBerkas = 'unduhan') {
+    const dialog = await dialogTauri();
+
+    if (dialog) {
+        const ekstensi = String(namaBerkas).split('.').pop().toLowerCase();
+        const adaEkstensi = ekstensi && `.${ekstensi}` !== String(namaBerkas).toLowerCase();
+        const pilihan = await dialog.save({
+            title: 'Simpan berkas',
+            defaultPath: namaBerkas,
+            filters: adaEkstensi
+                ? [{ name: `Berkas ${ekstensi.toUpperCase()} (.${ekstensi})`, extensions: [ekstensi] }]
+                : [],
+        });
+        const lokasi = typeof pilihan === 'string' ? pilihan : pilihan?.path;
+
+        if (!lokasi) return false;
+
+        const byte = typeof data?.arrayBuffer === 'function'
+            ? new Uint8Array(await data.arrayBuffer())
+            : new Uint8Array(data instanceof ArrayBuffer ? data : await new Response(data).arrayBuffer());
+
+        await panggilTauri('simpan_berkas_unduhan', { path: lokasi, isi: Array.from(byte) });
+        return true;
+    }
+
     const url = URL.createObjectURL(data);
     const tautan = document.createElement('a');
     tautan.href = url;
@@ -96,6 +123,7 @@ export function simpanBlob(data, namaBerkas = 'unduhan') {
     tautan.click();
     tautan.remove();
     URL.revokeObjectURL(url);
+    return true;
 }
 
 /**
@@ -111,7 +139,7 @@ export async function unduhBerkas(path, namaBerkas = '', opsi = {}) {
         ...konfigurasi,
     });
     const dariHeader = /filename="?([^";]+)"?/i.exec(respon.headers['content-disposition'] || '')?.[1];
-    simpanBlob(respon.data, namaBerkas || dariHeader || 'unduhan');
+    return simpanBlob(respon.data, namaBerkas || dariHeader || 'unduhan');
 }
 
 export { KUNCI_TOKEN, KUNCI_PENGGUNA, KUNCI_URL_API };

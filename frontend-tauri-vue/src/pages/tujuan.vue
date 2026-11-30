@@ -149,8 +149,12 @@ function jalankanAksiTujuan(item, kunci) {
 }
 
 async function unduhTemplate(format) {
+  pesanError.value = ''
+  pesanBerhasil.value = ''
+
   try {
-    await unduhBerkas(`/tujuan/template?format=${format}`, `template-tujuan.${format}`)
+    const tersimpan = await unduhBerkas(`/tujuan/template?format=${format}`, `template-tujuan.${format}`)
+    if (tersimpan) pesanBerhasil.value = `Template ${format.toUpperCase()} berhasil disimpan.`
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal mengunduh template.'
   }

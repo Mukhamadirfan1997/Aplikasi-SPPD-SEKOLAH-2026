@@ -48,8 +48,10 @@ async function unduh() {
 
   try {
     const dokumen = encodeURIComponent(pilihan.value.join(','))
-    await unduhBerkas(`/surat-tugas/${props.suratId}/ekspor/${format.value}?dokumen=${dokumen}`)
-    emit('berhasil', `Berkas ${format.value.toUpperCase()} berhasil diunduh.`)
+    const tersimpan = await unduhBerkas(`/surat-tugas/${props.suratId}/ekspor/${format.value}?dokumen=${dokumen}`)
+    if (!tersimpan) return
+
+    emit('berhasil', `Berkas ${format.value.toUpperCase()} berhasil disimpan.`)
     tutup()
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal mengunduh berkas.'
