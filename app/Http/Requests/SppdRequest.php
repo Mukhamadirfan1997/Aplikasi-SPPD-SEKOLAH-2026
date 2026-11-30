@@ -17,23 +17,27 @@ class SppdRequest extends FormRequest
     /**
      * Aturan validasi SPPD dan daftar pengikutnya.
      *
+     * Nilai turunan Surat Tugas boleh dikirim kosong (NULL) atau diisi sebagai
+     * override. Pegawai tidak lagi wajib dikirim karena dibaca dari Surat Tugas.
+     *
      * @return array<string, mixed>
      */
     public function rules(): array
     {
         return [
             'surat_tugas_id' => ['required', 'integer', 'exists:surat_tugas,id'],
-            'pegawai_id' => ['required', 'integer', 'exists:pegawai,id'],
-            'pegawai' => ['required', 'array', 'min:1'],
-            'pegawai.*.id' => ['required', 'integer', 'exists:pegawai,id'],
-            'nomor_sppd' => ['required', 'string', 'max:255'],
+            'surat_tugas_tujuan_id' => ['nullable', 'integer', 'exists:surat_tugas_tujuan,id'],
+            'pegawai_id' => ['nullable', 'integer', 'exists:pegawai,id'],
+            'pegawai' => ['sometimes', 'array'],
+            'pegawai.*.id' => ['required_with:pegawai', 'integer', 'exists:pegawai,id'],
+            'nomor_sppd' => ['nullable', 'string', 'max:255'],
             'lembar_ke' => ['nullable', 'string', 'max:50'],
             'kode_no' => ['nullable', 'string', 'max:50'],
             'alat_angkut' => ['nullable', 'string', 'max:100'],
-            'tempat_berangkat' => ['required', 'string', 'max:255'],
-            'tempat_tujuan' => ['required', 'string', 'max:255'],
-            'tanggal_berangkat' => ['required', 'date'],
-            'tanggal_kembali' => ['required', 'date', 'after_or_equal:tanggal_berangkat'],
+            'tempat_berangkat' => ['nullable', 'string', 'max:255'],
+            'tempat_tujuan' => ['nullable', 'string', 'max:255'],
+            'tanggal_berangkat' => ['nullable', 'date'],
+            'tanggal_kembali' => ['nullable', 'date', 'after_or_equal:tanggal_berangkat'],
             'instansi_beban' => ['nullable', 'string', 'max:255'],
             'mata_anggaran' => ['nullable', 'string', 'max:255'],
             'keterangan_lain' => ['nullable', 'string'],
@@ -48,7 +52,7 @@ class SppdRequest extends FormRequest
     }
 
     /**
-     * Cegah pegawai ganda dan pastikan pegawai utama ikut tercantum.
+     * Cegah pegawai ganda bila daftar pegawai manual masih dikirim.
      */
     public function withValidator($validator): void
     {
@@ -57,10 +61,6 @@ class SppdRequest extends FormRequest
 
             if ($daftar->duplicates()->isNotEmpty()) {
                 $validator->errors()->add('pegawai', 'Satu pegawai tidak boleh dicantumkan dua kali dalam SPPD yang sama.');
-            }
-
-            if ($daftar->isNotEmpty() && ! $daftar->contains((int) $this->input('pegawai_id'))) {
-                $validator->errors()->add('pegawai', 'Pegawai utama harus tercantum dalam daftar pegawai SPPD.');
             }
         });
     }
@@ -74,6 +74,7 @@ class SppdRequest extends FormRequest
     {
         return [
             'surat_tugas_id' => 'surat tugas',
+            'surat_tugas_tujuan_id' => 'tujuan',
             'pegawai_id' => 'pegawai utama',
             'pegawai' => 'daftar pegawai',
             'nomor_sppd' => 'nomor SPPD',

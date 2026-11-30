@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\SekolahSettingController;
 use App\Http\Controllers\Api\ServerInfoController;
 use App\Http\Controllers\Api\SppdController;
 use App\Http\Controllers\Api\SuratTugasController;
+use App\Http\Controllers\Api\TujuanController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +41,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/pegawai/template', [PegawaiController::class, 'template']);
     Route::post('/pegawai/import', [PegawaiController::class, 'import']);
     Route::apiResource('/pegawai', PegawaiController::class);
+
+    // Master Tempat Tujuan (Fase 9b). Didaftarkan sebelum apiResource
+    // agar /tujuan/template dan /tujuan/import tidak dianggap {tujuan}.
+    Route::get('/tujuan/template', [TujuanController::class, 'template']);
+    Route::post('/tujuan/import', [TujuanController::class, 'import']);
+    Route::apiResource('/tujuan', TujuanController::class);
 
     Route::apiResource('/surat-tugas', SuratTugasController::class)
         ->parameters(['surat-tugas' => 'surat_tugas']);

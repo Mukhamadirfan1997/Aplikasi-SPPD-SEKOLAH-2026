@@ -129,7 +129,7 @@ class EksporController extends Controller
             ], 422);
         }
 
-        $suratTugas->load(['pegawai', 'sppd.pengikut', 'sppd.pegawaiBersama', 'laporanPerjalanan']);
+        $suratTugas->load(['tujuanTugas', 'pegawai', 'sppd.pengikut', 'sppd.pegawaiBersama', 'sppd.tujuanTugas', 'laporanPerjalanan']);
         $sekolah = SekolahSetting::first() ?? new SekolahSetting();
 
         // Dokumen yang belum dibuat tidak ikut diekspor walau dicentang.
@@ -160,9 +160,7 @@ class EksporController extends Controller
     {
         if ($dokumen === ['sppd'] && $surat->sppd->count() === 1) {
             $sppd = $surat->sppd->first();
-            $pegawai = $sppd->pegawaiBersama->isNotEmpty()
-                ? $sppd->pegawaiBersama->first()
-                : $sppd->pegawai;
+            $pegawai = app(\App\Services\SppdDataTurunan::class)->nilai($sppd)['pegawai']->first();
             $awal = 'SPPD_'.Str::slug($pegawai->nama ?? 'pegawai');
         } else {
             $awal = implode('_', array_map(fn (string $jenis) => self::NAMA_DOKUMEN[$jenis], $dokumen));

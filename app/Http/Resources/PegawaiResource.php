@@ -26,6 +26,7 @@ class PegawaiResource extends JsonResource
             'aktif' => (bool) $this->aktif,
             // Tugas per pegawai hanya muncul saat resource dipakai dari pivot surat tugas.
             'tugas' => $this->whenPivotLoaded('surat_tugas_pegawai', fn () => $this->pivot->tugas),
+            'surat_tugas_tujuan_id' => $this->whenPivotLoaded('surat_tugas_pegawai', fn () => $this->pivot->surat_tugas_tujuan_id),
             'tempat_tujuan' => $this->whenPivotLoaded('surat_tugas_pegawai', fn () => $this->pivot->tempat_tujuan),
             'urutan' => $this->whenPivotLoaded('surat_tugas_pegawai', fn () => $this->pivot->urutan),
         ];

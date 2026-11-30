@@ -1,17 +1,16 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import DialogEkspor from '@/components/DialogEkspor.vue';
 import http from '@/services/api';
 import { muatSekolah, sekolah } from '@/stores/sekolah';
 import { bukaUrl } from '@/utils/tauri';
 
 const hariIni = new Date().toISOString().slice(0, 10);
+const router = useRouter();
 
 const daftar = ref([]);
 const daftarSurat = ref([]);
-const daftarPegawai = ref([]);
-const pegawaiSurat = ref([]);
-const pegawaiTerpilih = ref([]);
 const meta = reactive({ current_page: 1, last_page: 1, total: 0 });
 const cari = ref('');
 const filterSurat = ref('');
@@ -24,6 +23,8 @@ const formTampil = ref(false);
 const sppdDipilih = ref(null);
 const sedangMenyimpan = ref(false);
 const kesalahanForm = ref({});
+const suratDetail = ref(null);
+const dataSppd = ref(null);
 
 const detailTampil = ref(false);
 const detail = ref(null);
@@ -31,22 +32,22 @@ const detail = ref(null);
 const eksporTampil = ref(false);
 const eksporSurat = ref(null);
 
+// Hanya kolom override yang disimpan. Nilai kosong berarti mengikuti Surat Tugas.
 const form = reactive({
     surat_tugas_id: '',
-    pegawai_id: '',
+    surat_tugas_tujuan_id: '',
     nomor_sppd: '',
     lembar_ke: '',
     kode_no: '',
     alat_angkut: '',
     tempat_berangkat: '',
-    tempat_tujuan: '',
-    tanggal_berangkat: hariIni,
-    tanggal_kembali: hariIni,
+    tanggal_berangkat: '',
+    tanggal_kembali: '',
     instansi_beban: '',
     mata_anggaran: '',
     keterangan_lain: '',
     tempat_dikeluarkan: '',
-    tanggal_dikeluarkan: hariIni,
+    tanggal_dikeluarkan: '',
     tembusan_sppd: '',
     pengikut: [],
 });
@@ -55,21 +56,77 @@ const daftarTersaring = computed(() => {
     const kata = cari.value.trim().toLowerCase();
     if (!kata) return daftar.value;
     return daftar.value.filter(
-        (sppd) =>
-            sppd.nomor_sppd.toLowerCase().includes(kata) ||
-            sppd.pegawai?.nama?.toLowerCase().includes(kata),
+        (sppd) => String(sppd.nomor_sppd || '').toLowerCase().includes(kata)
+            || (sppd.pegawai_bersama || []).some(p => p.nama.toLowerCase().includes(kata)),
     );
 });
 
-const pegawaiForm = computed(() => (form.surat_tugas_id ? pegawaiSurat.value : daftarPegawai.value));
+const tujuanSurat = computed(() => suratDetail.value?.tujuan || []);
+const tujuanTerpilih = computed(
+    () => tujuanSurat.value.find(t => Number(t.id) === Number(form.surat_tugas_tujuan_id)) || null,
+);
 
-const tujuanBerbeda = computed(() => {
-    const daftar = pegawaiSurat.value
-        .filter((pegawai) => pegawaiTerpilih.value.includes(pegawai.id))
-        .map((pegawai) => pegawai.tempat_tujuan || form.tempat_tujuan)
-        .filter(Boolean);
-    return new Set(daftar).size > 1;
+const urutanTujuan = computed(() => {
+    const indeks = tujuanSurat.value.findIndex(t => Number(t.id) === Number(form.surat_tugas_tujuan_id));
+    return indeks >= 0 ? indeks + 1 : 1;
 });
+
+const pegawaiTujuan = computed(() => {
+    const daftarPegawai = suratDetail.value?.pegawai || [];
+    const utama = tujuanSurat.value[0];
+    if (!form.surat_tugas_tujuan_id) return daftarPegawai;
+    return daftarPegawai.filter((pegawai) => {
+        const id = pegawai.surat_tugas_tujuan_id;
+        if (!id) return Number(utama?.id) === Number(form.surat_tugas_tujuan_id);
+        return Number(id) === Number(form.surat_tugas_tujuan_id);
+    });
+});
+
+const lamaHari = computed(() => {
+    const mulai = form.tanggal_berangkat || suratDetail.value?.tanggal_pelaksanaan;
+    const selesai = form.tanggal_kembali || suratDetail.value?.tanggal_selesai || mulai;
+    if (!mulai) return 1;
+    const awal = new Date(mulai);
+    const akhir = new Date(selesai || mulai);
+    const selisih = Math.round((akhir - awal) / 86400000) + 1;
+    return selisih > 0 ? selisih : 1;
+});
+
+// Nilai turunan untuk pratinjau. Saat mengubah SPPD, nilai efektif dari API dipakai.
+const turunan = computed(() => {
+    if (dataSppd.value && sppdDipilih.value) {
+        return {
+            nomor_sppd: dataSppd.value.nomor_sppd,
+            lembar_ke: dataSppd.value.lembar_ke,
+            tempat_tujuan: dataSppd.value.tempat_tujuan,
+            pejabat_nama: dataSppd.value.pejabat_nama,
+            pejabat_nip: dataSppd.value.pejabat_nip,
+            tempat_berangkat: dataSppd.value.tempat_berangkat,
+            tempat_dikeluarkan: dataSppd.value.tempat_dikeluarkan,
+            tanggal_berangkat: dataSppd.value.tanggal_berangkat,
+            tanggal_kembali: dataSppd.value.tanggal_kembali,
+            tanggal_dikeluarkan: dataSppd.value.tanggal_dikeluarkan,
+            lama_perjalanan_teks: dataSppd.value.lama_perjalanan_teks,
+        };
+    }
+    return {
+        nomor_sppd: suratDetail.value?.nomor_surat_tugas || '',
+        lembar_ke: String(urutanTujuan.value),
+        tempat_tujuan: tujuanTerpilih.value?.nama_tempat || '',
+        pejabat_nama: tujuanTerpilih.value?.pejabat_nama || '',
+        pejabat_nip: tujuanTerpilih.value?.pejabat_nip || '',
+        tempat_berangkat: sekolah.data?.nama_sekolah || '',
+        tempat_dikeluarkan: sekolah.data?.tempat_dikeluarkan || '',
+        tanggal_berangkat: suratDetail.value?.tanggal_pelaksanaan || '',
+        tanggal_kembali: suratDetail.value?.tanggal_selesai || suratDetail.value?.tanggal_pelaksanaan || '',
+        tanggal_dikeluarkan: suratDetail.value?.tanggal_surat || '',
+        lama_perjalanan_teks: `${lamaHari.value} hari`,
+    };
+});
+
+function nilaiAtauTurunan(kunci) {
+    return form[kunci] || turunan.value[kunci] || '';
+}
 
 async function ambilSemua(path) {
     const awal = await http.get(path, { params: { page: 1 } });
@@ -101,73 +158,67 @@ async function muatDaftar() {
 
 async function muatPendukung() {
     try {
-        [daftarSurat.value, daftarPegawai.value] = await Promise.all([
-            ambilSemua('/surat-tugas'),
-            ambilSemua('/pegawai'),
-        ]);
+        [daftarSurat.value] = await Promise.all([ambilSemua('/surat-tugas')]);
         await muatSekolah();
     } catch (gagal) {
         pesanError.value = gagal.pesan || 'Gagal memuat data pendukung SPPD.';
     }
 }
 
-async function pilihSurat(pertahankanPilihan = false) {
-    const pilihanSebelumnya = [...pegawaiTerpilih.value];
-    pegawaiSurat.value = [];
-    form.pegawai_id = '';
-    if (!form.surat_tugas_id) {
-        pegawaiTerpilih.value = [];
+async function muatSurat(id, pertahankanTujuan = false) {
+    const tujuanSebelumnya = form.surat_tugas_tujuan_id;
+    suratDetail.value = null;
+    if (!id) {
+        form.surat_tugas_tujuan_id = '';
         return;
     }
     try {
-        const respon = await http.get(`/surat-tugas/${form.surat_tugas_id}`);
-        const surat = respon.data.data;
-        pegawaiSurat.value = surat.pegawai || [];
-
-        const idsTersedia = pegawaiSurat.value.map((pegawai) => pegawai.id);
-        pegawaiTerpilih.value = pertahankanPilihan
-            ? pilihanSebelumnya.filter((id) => idsTersedia.includes(id))
-            : idsTersedia;
-
-        form.pegawai_id = pegawaiTerpilih.value[0] || '';
-        if (!form.nomor_sppd) form.nomor_sppd = surat.nomor_surat_tugas;
-        if (!form.tempat_tujuan) form.tempat_tujuan = surat.tempat || '';
-        if (!form.tanggal_berangkat) form.tanggal_berangkat = surat.tanggal_pelaksanaan;
-        if (!form.tanggal_kembali) form.tanggal_kembali = surat.tanggal_selesai || surat.tanggal_pelaksanaan;
+        const respon = await http.get(`/surat-tugas/${id}`);
+        suratDetail.value = respon.data.data;
+        const daftarTujuan = suratDetail.value.tujuan || [];
+        if (pertahankanTujuan && daftarTujuan.some(t => Number(t.id) === Number(tujuanSebelumnya))) {
+            form.surat_tugas_tujuan_id = Number(tujuanSebelumnya);
+        } else {
+            form.surat_tugas_tujuan_id = daftarTujuan[0]?.id || '';
+        }
     } catch (gagal) {
-        pesanError.value = gagal.pesan || 'Gagal memuat pegawai pada surat tugas.';
+        pesanError.value = gagal.pesan || 'Gagal memuat tujuan surat tugas.';
     }
 }
 
-function togglePegawai(id) {
-    pegawaiTerpilih.value = pegawaiTerpilih.value.includes(id)
-        ? pegawaiTerpilih.value.filter((item) => item !== id)
-        : [...pegawaiTerpilih.value, id];
-    form.pegawai_id = pegawaiTerpilih.value[0] || '';
+async function pilihSurat() {
+    sppdDipilih.value = null;
+    dataSppd.value = null;
+    await muatSurat(form.surat_tugas_id);
 }
 
 function isiForm(data) {
-    const sumber = data || {};
-    Object.keys(form).forEach((kunci) => {
-        if (kunci === 'pengikut') return;
-        form[kunci] = sumber[kunci] ?? (kunci.endsWith('_id') ? '' : kunci.startsWith('tanggal_') ? hariIni : '');
-    });
-    form.pengikut = (sumber.pengikut || []).map((item) => ({
+    form.surat_tugas_id = data?.surat_tugas_id ?? '';
+    form.surat_tugas_tujuan_id = data?.surat_tugas_tujuan_id ?? '';
+    form.nomor_sppd = data?.nilai_override?.nomor_sppd ?? '';
+    form.lembar_ke = data?.nilai_override?.lembar_ke ?? '';
+    form.kode_no = data?.kode_no ?? '';
+    form.alat_angkut = data?.alat_angkut ?? '';
+    form.tempat_berangkat = data?.nilai_override?.tempat_berangkat ?? '';
+    form.tanggal_berangkat = data?.nilai_override?.tanggal_berangkat ?? '';
+    form.tanggal_kembali = data?.nilai_override?.tanggal_kembali ?? '';
+    form.instansi_beban = data?.instansi_beban ?? '';
+    form.mata_anggaran = data?.mata_anggaran ?? '';
+    form.keterangan_lain = data?.keterangan_lain ?? '';
+    form.tempat_dikeluarkan = data?.nilai_override?.tempat_dikeluarkan ?? '';
+    form.tanggal_dikeluarkan = data?.nilai_override?.tanggal_dikeluarkan ?? '';
+    form.tembusan_sppd = data?.tembusan_sppd ?? '';
+    form.pengikut = (data?.pengikut || []).map((item) => ({
         nama: item.nama || '',
         umur: item.umur ?? null,
         hubungan_keterangan: item.hubungan_keterangan || '',
     }));
-
-    const bersama = sumber.pegawai_bersama || [];
-    pegawaiTerpilih.value = bersama.length ? bersama.map((pegawai) => pegawai.id) : sumber.pegawai_id ? [sumber.pegawai_id] : [];
-    form.pegawai_id = pegawaiTerpilih.value[0] || '';
 }
 
 async function buatBaru() {
     sppdDipilih.value = null;
+    dataSppd.value = null;
     isiForm(null);
-    form.tempat_berangkat = sekolah.data?.nama_sekolah || '';
-    form.tempat_dikeluarkan = sekolah.data?.tempat_dikeluarkan || '';
     form.alat_angkut = 'Sepeda Motor';
     form.instansi_beban = sekolah.data?.nama_sekolah || '';
     form.mata_anggaran = 'BOSP';
@@ -175,7 +226,7 @@ async function buatBaru() {
     formTampil.value = true;
     if (daftarSurat.value.length) {
         form.surat_tugas_id = daftarSurat.value[0].id;
-        await pilihSurat(false);
+        await muatSurat(form.surat_tugas_id);
     }
 }
 
@@ -184,35 +235,52 @@ async function ubah(sppd) {
     try {
         const respon = await http.get(`/sppd/${sppd.id}`);
         sppdDipilih.value = sppd;
+        dataSppd.value = respon.data.data;
         isiForm(respon.data.data);
-        pegawaiSurat.value = [];
         kesalahanForm.value = {};
         formTampil.value = true;
-        if (form.surat_tugas_id) await pilihSurat(true);
+        if (form.surat_tugas_id) {
+            await muatSurat(form.surat_tugas_id, true);
+        }
     } catch (gagal) {
         pesanError.value = gagal.pesan || 'Gagal memuat detail SPPD.';
+    }
+}
+
+function kosongkan(kunci) {
+    form[kunci] = '';
+}
+
+function kembaliKeSuratTugas() {
+    ['nomor_sppd', 'lembar_ke', 'tempat_berangkat', 'tempat_dikeluarkan',
+        'tanggal_berangkat', 'tanggal_kembali', 'tanggal_dikeluarkan'].forEach(kosongkan);
+}
+
+function bukaSuratTugas() {
+    if (form.surat_tugas_id) {
+        router.push({ path: '/surat-tugas', query: { ubah: form.surat_tugas_id } });
+    } else {
+        router.push('/surat-tugas');
     }
 }
 
 function payload() {
     return {
         surat_tugas_id: form.surat_tugas_id,
-        pegawai_id: pegawaiTerpilih.value[0] || form.pegawai_id,
-        pegawai: pegawaiTerpilih.value.map((id) => ({ id })),
-        nomor_sppd: form.nomor_sppd,
-        lembar_ke: form.lembar_ke,
-        kode_no: form.kode_no,
-        alat_angkut: form.alat_angkut,
-        tempat_berangkat: form.tempat_berangkat,
-        tempat_tujuan: form.tempat_tujuan,
-        tanggal_berangkat: form.tanggal_berangkat,
-        tanggal_kembali: form.tanggal_kembali,
-        instansi_beban: form.instansi_beban,
-        mata_anggaran: form.mata_anggaran,
-        keterangan_lain: form.keterangan_lain,
-        tempat_dikeluarkan: form.tempat_dikeluarkan,
-        tanggal_dikeluarkan: form.tanggal_dikeluarkan,
-        tembusan_sppd: form.tembusan_sppd,
+        surat_tugas_tujuan_id: form.surat_tugas_tujuan_id || null,
+        nomor_sppd: form.nomor_sppd || null,
+        lembar_ke: form.lembar_ke || null,
+        kode_no: form.kode_no || null,
+        alat_angkut: form.alat_angkut || null,
+        tempat_berangkat: form.tempat_berangkat || null,
+        tanggal_berangkat: form.tanggal_berangkat || null,
+        tanggal_kembali: form.tanggal_kembali || null,
+        instansi_beban: form.instansi_beban || null,
+        mata_anggaran: form.mata_anggaran || null,
+        keterangan_lain: form.keterangan_lain || null,
+        tempat_dikeluarkan: form.tempat_dikeluarkan || null,
+        tanggal_dikeluarkan: form.tanggal_dikeluarkan || null,
+        tembusan_sppd: form.tembusan_sppd || null,
         pengikut: form.pengikut
             .filter((item) => item.nama)
             .map((item) => ({
@@ -230,7 +298,7 @@ async function simpan() {
     try {
         if (sppdDipilih.value?.id) {
             await http.put(`/sppd/${sppdDipilih.value.id}`, payload());
-            pesanBerhasil.value = 'SPPD berhasil diperbarui. Lama perjalanan dihitung ulang.';
+            pesanBerhasil.value = 'SPPD berhasil diperbarui.';
         } else {
             await http.post('/sppd', payload());
             pesanBerhasil.value = 'SPPD berhasil ditambahkan.';
@@ -239,50 +307,13 @@ async function simpan() {
         await muatDaftar();
     } catch (gagal) {
         if (gagal.status === 409) {
-            pesanError.value = 'Pegawai ini sudah memiliki SPPD untuk surat tugas tersebut.';
+            pesanError.value = gagal.pesan || 'SPPD untuk tujuan ini sudah ada.';
         } else {
             kesalahanForm.value = gagal.kesalahan || {};
             pesanError.value = gagal.pesan || 'Gagal menyimpan SPPD.';
         }
     } finally {
         sedangMenyimpan.value = false;
-    }
-}
-
-async function hitungUlang(sppd) {
-    pesanError.value = '';
-    try {
-        // Endpoint update menghitung ulang lama perjalanan dari tanggal berangkat dan kembali.
-        const detailRespon = await http.get(`/sppd/${sppd.id}`);
-        const data = detailRespon.data.data;
-        const respon = await http.put(`/sppd/${data.id}`, {
-            surat_tugas_id: data.surat_tugas_id,
-            pegawai_id: data.pegawai_id,
-            pegawai: (data.pegawai_bersama?.length ? data.pegawai_bersama : data.pegawai ? [data.pegawai] : []).map((pegawai) => ({ id: pegawai.id })),
-            nomor_sppd: data.nomor_sppd,
-            lembar_ke: data.lembar_ke,
-            kode_no: data.kode_no,
-            alat_angkut: data.alat_angkut,
-            tempat_berangkat: data.tempat_berangkat,
-            tempat_tujuan: data.tempat_tujuan,
-            tanggal_berangkat: data.tanggal_berangkat,
-            tanggal_kembali: data.tanggal_kembali,
-            instansi_beban: data.instansi_beban,
-            mata_anggaran: data.mata_anggaran,
-            keterangan_lain: data.keterangan_lain,
-            tempat_dikeluarkan: data.tempat_dikeluarkan,
-            tanggal_dikeluarkan: data.tanggal_dikeluarkan,
-            tembusan_sppd: data.tembusan_sppd,
-            pengikut: (data.pengikut || []).map((item) => ({
-                nama: item.nama,
-                umur: item.umur,
-                hubungan_keterangan: item.hubungan_keterangan,
-            })),
-        });
-        pesanBerhasil.value = `Lama perjalanan: ${respon.data.data.lama_perjalanan_teks}.`;
-        await muatDaftar();
-    } catch (gagal) {
-        pesanError.value = gagal.pesan || 'Gagal menghitung ulang lama perjalanan.';
     }
 }
 
@@ -298,7 +329,7 @@ async function lihat(sppd) {
 }
 
 async function hapus(sppd) {
-    if (!window.confirm(`Hapus SPPD ${sppd.nomor_sppd} milik ${sppd.pegawai?.nama || 'pegawai'}?`)) return;
+    if (!window.confirm(`Hapus SPPD ${sppd.nomor_sppd}?`)) return;
     try {
         await http.delete(`/sppd/${sppd.id}`);
         pesanBerhasil.value = 'SPPD berhasil dihapus.';
@@ -344,10 +375,16 @@ function pesanField(kunci) {
     return kesalahanForm.value[kunci]?.[0] || '';
 }
 
-// Ubah pesan validasi menjadi bentuk array yang dibutuhkan komponen Vuetify.
 function pesanValidasi(kunci) {
     const pesan = pesanField(kunci);
     return pesan ? [pesan] : [];
+}
+
+function namaPegawai(sppd) {
+    const daftarPegawai = sppd.pegawai_bersama || [];
+    return daftarPegawai.length
+        ? daftarPegawai.map(pegawai => pegawai.nama).join(', ')
+        : sppd.pegawai?.nama || '-';
 }
 
 onMounted(async () => {
@@ -364,31 +401,17 @@ onMounted(async () => {
             <h1 class="text-h5 font-weight-bold">SPPD</h1>
             <p class="text-body-2 text-medium-emphasis mb-0">Total {{ meta.total }} SPPD.</p>
           </div>
-          <VBtn
-            color="primary"
-            prepend-icon="bx-plus"
-            @click="buatBaru"
-          >
+          <VBtn color="primary" prepend-icon="bx-plus" @click="buatBaru">
             Tambah SPPD
           </VBtn>
         </div>
       </VCol>
 
       <VCol cols="12">
-        <VAlert
-          v-if="pesanBerhasil"
-          type="success"
-          variant="tonal"
-          class="mb-4"
-        >
+        <VAlert v-if="pesanBerhasil" type="success" variant="tonal" class="mb-4">
           {{ pesanBerhasil }}
         </VAlert>
-        <VAlert
-          v-if="pesanError"
-          type="error"
-          variant="tonal"
-          class="mb-4"
-        >
+        <VAlert v-if="pesanError" type="error" variant="tonal" class="mb-4">
           {{ pesanError }}
         </VAlert>
       </VCol>
@@ -397,11 +420,7 @@ onMounted(async () => {
         <VCard>
           <VCardText>
             <VRow>
-              <VCol
-                cols="12"
-                sm="6"
-                md="4"
-              >
+              <VCol cols="12" sm="6" md="4">
                 <VTextField
                   v-model="cari"
                   label="Cari nomor SPPD atau pegawai"
@@ -410,11 +429,7 @@ onMounted(async () => {
                   @keyup.enter="cariUlang"
                 />
               </VCol>
-              <VCol
-                cols="12"
-                sm="6"
-                md="4"
-              >
+              <VCol cols="12" sm="6" md="4">
                 <VSelect
                   v-model="filterSurat"
                   :items="[{ id: '', nomor_surat_tugas: 'Semua surat tugas' }, ...daftarSurat]"
@@ -424,32 +439,21 @@ onMounted(async () => {
                   @update:model-value="cariUlang"
                 />
               </VCol>
-              <VCol
-                cols="12"
-                sm="6"
-                md="4"
-                class="d-flex align-end"
-              >
-                <VBtn
-                  variant="tonal"
-                  @click="cariUlang"
-                >
+              <VCol cols="12" sm="6" md="4" class="d-flex align-end">
+                <VBtn variant="tonal" @click="cariUlang">
                   Terapkan
                 </VBtn>
               </VCol>
             </VRow>
 
-            <!-- Tabel: layar sedang ke atas -->
             <div class="overflow-x-auto d-none d-md-block mt-4">
-              <VTable
-                density="compact"
-                class="text-body-2"
-                style="min-width: 960px;"
-              >
+              <VTable density="compact" class="text-body-2" style="min-width: 1080px;">
                 <thead>
                   <tr>
                     <th class="text-left">Nomor SPPD</th>
+                    <th class="text-left">Lembar ke</th>
                     <th class="text-left">Pegawai</th>
+                    <th class="text-left">Tujuan</th>
                     <th class="text-left">Surat Tugas</th>
                     <th class="text-left">Perjalanan</th>
                     <th class="text-left">Lama</th>
@@ -459,90 +463,30 @@ onMounted(async () => {
                 </thead>
                 <tbody>
                   <tr v-if="sedangMuat">
-                    <td
-                      colspan="7"
-                      class="text-center pa-4"
-                    >
-                      Memuat data...
-                    </td>
+                    <td colspan="9" class="text-center pa-4">Memuat data...</td>
                   </tr>
                   <tr v-else-if="!daftarTersaring.length">
-                    <td
-                      colspan="7"
-                      class="text-center pa-4"
-                    >
+                    <td colspan="9" class="text-center pa-4">
                       Belum ada SPPD. Buat dari halaman Surat Tugas atau tambah manual.
                     </td>
                   </tr>
                   <template v-else>
-                    <tr
-                      v-for="sppd in daftarTersaring"
-                      :key="sppd.id"
-                    >
+                    <tr v-for="sppd in daftarTersaring" :key="sppd.id">
                       <td class="font-weight-medium">{{ sppd.nomor_sppd }}</td>
-                      <td>
-                        {{
-                            sppd.pegawai_bersama?.length
-                                ? sppd.pegawai_bersama.map((pegawai) => pegawai.nama).join(', ')
-                                : sppd.pegawai?.nama || '-'
-                        }}
-                      </td>
+                      <td>{{ sppd.lembar_ke || '-' }}</td>
+                      <td>{{ namaPegawai(sppd) }}</td>
+                      <td>{{ sppd.tempat_tujuan || '-' }}</td>
                       <td>{{ sppd.surat_tugas?.nomor_surat_tugas || '-' }}</td>
                       <td class="text-caption">{{ sppd.tanggal_berangkat }} s/d {{ sppd.tanggal_kembali }}</td>
                       <td>{{ sppd.lama_perjalanan_hari }} hari</td>
                       <td>{{ sppd.jumlah_pengikut ?? sppd.pengikut?.length ?? 0 }}</td>
                       <td>
                         <div class="d-flex flex-wrap justify-end ga-1">
-                          <VBtn
-                            variant="text"
-                            size="small"
-                            color="primary"
-                            @click="lihat(sppd)"
-                          >
-                            Lihat
-                          </VBtn>
-                          <VBtn
-                            variant="text"
-                            size="small"
-                            color="primary"
-                            @click="ubah(sppd)"
-                          >
-                            Ubah
-                          </VBtn>
-                          <VBtn
-                            variant="text"
-                            size="small"
-                            color="primary"
-                            @click="hitungUlang(sppd)"
-                          >
-                            Hitung ulang
-                          </VBtn>
-                          <VBtn
-                            variant="text"
-                            size="small"
-                            color="primary"
-                            class="font-weight-bold"
-                            @click="cetakSppd(sppd)"
-                          >
-                            Cetak
-                          </VBtn>
-                          <VBtn
-                            variant="text"
-                            size="small"
-                            color="primary"
-                            class="font-weight-bold"
-                            @click="bukaEkspor(sppd)"
-                          >
-                            Ekspor
-                          </VBtn>
-                          <VBtn
-                            variant="text"
-                            size="small"
-                            color="error"
-                            @click="hapus(sppd)"
-                          >
-                            Hapus
-                          </VBtn>
+                          <VBtn variant="text" size="small" color="primary" @click="lihat(sppd)">Lihat</VBtn>
+                          <VBtn variant="text" size="small" color="primary" @click="ubah(sppd)">Ubah</VBtn>
+                          <VBtn variant="text" size="small" color="primary" @click="cetakSppd(sppd)">Cetak</VBtn>
+                          <VBtn variant="text" size="small" color="primary" @click="bukaEkspor(sppd)">Ekspor</VBtn>
+                          <VBtn variant="text" size="small" color="error" @click="hapus(sppd)">Hapus</VBtn>
                         </div>
                       </td>
                     </tr>
@@ -551,120 +495,41 @@ onMounted(async () => {
               </VTable>
             </div>
 
-            <!-- Kartu: layar kecil (hp) -->
             <div class="d-md-none mt-4">
-              <p
-                v-if="sedangMuat"
-                class="text-center text-body-2 text-medium-emphasis pa-4"
-              >
-                Memuat data...
-              </p>
-              <p
-                v-else-if="!daftarTersaring.length"
-                class="text-center text-body-2 text-medium-emphasis pa-4"
-              >
+              <p v-if="sedangMuat" class="text-center text-body-2 text-medium-emphasis pa-4">Memuat data...</p>
+              <p v-else-if="!daftarTersaring.length" class="text-center text-body-2 text-medium-emphasis pa-4">
                 Belum ada SPPD. Buat dari halaman Surat Tugas atau tambah manual.
               </p>
               <template v-else>
-                <VCard
-                  v-for="sppd in daftarTersaring"
-                  :key="sppd.id"
-                  variant="outlined"
-                  class="mb-3"
-                >
+                <VCard v-for="sppd in daftarTersaring" :key="sppd.id" variant="outlined" class="mb-3">
                   <VCardText>
                     <div class="d-flex align-start justify-space-between gap-2">
                       <span class="font-weight-semibold">{{ sppd.nomor_sppd }}</span>
-                      <VChip
-                        size="small"
-                        color="primary"
-                        variant="tonal"
-                      >
-                        {{ sppd.lama_perjalanan_hari }} hari
+                      <VChip size="small" color="primary" variant="tonal">
+                        Lembar {{ sppd.lembar_ke || '-' }} · {{ sppd.lama_perjalanan_hari }} hari
                       </VChip>
                     </div>
-                    <p class="text-body-2 mt-1 mb-2">
-                      {{
-                          sppd.pegawai_bersama?.length
-                              ? sppd.pegawai_bersama.map((pegawai) => pegawai.nama).join(', ')
-                              : sppd.pegawai?.nama || '-'
-                      }}
-                    </p>
+                    <p class="text-body-2 mt-1 mb-2">{{ namaPegawai(sppd) }}</p>
                     <div class="text-caption text-medium-emphasis">
-                      <div class="d-flex gap-2">
-                        <span class="text-medium-emphasis" style="min-width: 80px;">Surat</span>
-                        <span>{{ sppd.surat_tugas?.nomor_surat_tugas || '-' }}</span>
-                      </div>
-                      <div class="d-flex gap-2">
-                        <span class="text-medium-emphasis" style="min-width: 80px;">Perjalanan</span>
-                        <span>{{ sppd.tanggal_berangkat }} s/d {{ sppd.tanggal_kembali }}</span>
-                      </div>
-                      <div class="d-flex gap-2">
-                        <span class="text-medium-emphasis" style="min-width: 80px;">Pengikut</span>
-                        <span>{{ sppd.jumlah_pengikut ?? sppd.pengikut?.length ?? 0 }} orang</span>
-                      </div>
+                      <div><strong>Tujuan:</strong> {{ sppd.tempat_tujuan || '-' }}</div>
+                      <div><strong>Surat:</strong> {{ sppd.surat_tugas?.nomor_surat_tugas || '-' }}</div>
+                      <div><strong>Perjalanan:</strong> {{ sppd.tanggal_berangkat }} s/d {{ sppd.tanggal_kembali }}</div>
                     </div>
                     <VRow class="mt-2">
                       <VCol cols="6">
-                        <VBtn
-                          block
-                          size="small"
-                          variant="tonal"
-                          @click="lihat(sppd)"
-                        >
-                          Lihat
-                        </VBtn>
+                        <VBtn block size="small" variant="tonal" @click="lihat(sppd)">Lihat</VBtn>
                       </VCol>
                       <VCol cols="6">
-                        <VBtn
-                          block
-                          size="small"
-                          variant="tonal"
-                          @click="ubah(sppd)"
-                        >
-                          Ubah
-                        </VBtn>
+                        <VBtn block size="small" variant="tonal" @click="ubah(sppd)">Ubah</VBtn>
                       </VCol>
                       <VCol cols="6">
-                        <VBtn
-                          block
-                          size="small"
-                          color="primary"
-                          @click="cetakSppd(sppd)"
-                        >
-                          Cetak
-                        </VBtn>
+                        <VBtn block size="small" color="primary" @click="cetakSppd(sppd)">Cetak</VBtn>
                       </VCol>
                       <VCol cols="6">
-                        <VBtn
-                          block
-                          size="small"
-                          variant="tonal"
-                          @click="bukaEkspor(sppd)"
-                        >
-                          Ekspor
-                        </VBtn>
-                      </VCol>
-                      <VCol cols="6">
-                        <VBtn
-                          block
-                          size="small"
-                          variant="tonal"
-                          @click="hitungUlang(sppd)"
-                        >
-                          Hitung ulang
-                        </VBtn>
+                        <VBtn block size="small" variant="tonal" @click="bukaEkspor(sppd)">Ekspor</VBtn>
                       </VCol>
                       <VCol cols="12">
-                        <VBtn
-                          block
-                          size="small"
-                          variant="tonal"
-                          color="error"
-                          @click="hapus(sppd)"
-                        >
-                          Hapus
-                        </VBtn>
+                        <VBtn block size="small" variant="tonal" color="error" @click="hapus(sppd)">Hapus</VBtn>
                       </VCol>
                     </VRow>
                   </VCardText>
@@ -675,20 +540,10 @@ onMounted(async () => {
             <div class="d-flex flex-wrap align-center justify-space-between gap-2 mt-4 text-body-2 text-medium-emphasis">
               <span>Halaman {{ meta.current_page }} dari {{ meta.last_page }}</span>
               <div class="d-flex gap-2">
-                <VBtn
-                  size="small"
-                  variant="tonal"
-                  :disabled="meta.current_page <= 1"
-                  @click="pindahHalaman(-1)"
-                >
+                <VBtn size="small" variant="tonal" :disabled="meta.current_page <= 1" @click="pindahHalaman(-1)">
                   Sebelumnya
                 </VBtn>
-                <VBtn
-                  size="small"
-                  variant="tonal"
-                  :disabled="meta.current_page >= meta.last_page"
-                  @click="pindahHalaman(1)"
-                >
+                <VBtn size="small" variant="tonal" :disabled="meta.current_page >= meta.last_page" @click="pindahHalaman(1)">
                   Berikutnya
                 </VBtn>
               </div>
@@ -698,31 +553,24 @@ onMounted(async () => {
       </VCol>
     </VRow>
 
-    <VDialog
-      v-model="formTampil"
-      max-width="1000"
-      scrollable
-    >
+    <VDialog v-model="formTampil" max-width="1000" scrollable>
       <VCard>
         <VCardItem>
           <VCardTitle>{{ sppdDipilih?.id ? 'Ubah SPPD' : 'Tambah SPPD' }}</VCardTitle>
         </VCardItem>
         <VDivider />
         <VCardText>
-          <VAlert
-            v-if="pesanError"
-            type="error"
-            variant="tonal"
-            class="mb-4"
-          >
+          <VAlert v-if="pesanError" type="error" variant="tonal" class="mb-4">
             {{ pesanError }}
           </VAlert>
 
+          <VAlert color="info" variant="tonal" density="compact" prepend-icon="bx-info-circle" class="mb-4">
+            Nilai bertanda <strong>turunan</strong> diambil dari Surat Tugas. Isi kolom override hanya bila
+            SPPD ini perlu berbeda; kosongkan untuk mengikuti Surat Tugas.
+          </VAlert>
+
           <VRow>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VSelect
                 v-model="form.surat_tugas_id"
                 :items="[{ id: '', nomor_surat_tugas: 'Pilih surat tugas' }, ...daftarSurat]"
@@ -733,193 +581,149 @@ onMounted(async () => {
                 @update:model-value="pilihSurat"
               />
             </VCol>
-            <VCol cols="12">
-              <span class="text-subtitle-2 font-weight-medium">
-                Pegawai dalam SPPD *
-                <span class="text-caption text-medium-emphasis font-weight-regular">({{ pegawaiTerpilih.length }} dipilih)</span>
-              </span>
-              <div
-                class="border rounded pa-2 mt-2"
-                style="max-height: 160px; overflow-y: auto;"
-              >
-                <VCheckbox
-                  v-for="pegawai in pegawaiForm"
-                  :key="pegawai.id"
-                  :model-value="pegawaiTerpilih.includes(pegawai.id)"
-                  density="compact"
-                  hide-details
-                  @update:model-value="togglePegawai(pegawai.id)"
-                >
-                  <template #label>
-                    <span class="text-body-2">{{ pegawai.nama }}</span>
-                    <span
-                      v-if="pegawai.tempat_tujuan"
-                      class="text-caption text-medium-emphasis"
-                    >
-                      → {{ pegawai.tempat_tujuan }}
-                    </span>
-                  </template>
-                </VCheckbox>
-                <p
-                  v-if="!pegawaiForm.length"
-                  class="text-body-2 text-center text-medium-emphasis py-2"
-                >
-                  Pilih surat tugas terlebih dahulu.
-                </p>
-              </div>
-              <p class="text-caption text-medium-emphasis mt-1">
-                Kolektif berlaku untuk pegawai dengan tempat/tujuan yang sama. Jika berbeda, buat SPPD terpisah (1 pegawai per SPPD).
-              </p>
-              <p
-                v-if="pesanField('pegawai')"
-                class="text-caption text-error"
-              >
-                {{ pesanField('pegawai') }}
-              </p>
-              <p
-                v-if="pesanField('pegawai_id')"
-                class="text-caption text-error"
-              >
-                {{ pesanField('pegawai_id') }}
-              </p>
-              <VAlert
-                v-if="tujuanBerbeda"
-                type="warning"
-                variant="tonal"
-                density="compact"
-                class="mt-2 text-caption"
-              >
-                Pegawai yang dipilih memiliki tempat/tujuan berbeda. Saat dibuat dari Surat Tugas, sistem akan memecahnya menjadi beberapa SPPD. Untuk manual, pilih satu pegawai per SPPD.
-              </VAlert>
+            <VCol cols="12" sm="6">
+              <VSelect
+                v-model="form.surat_tugas_tujuan_id"
+                :items="tujuanSurat"
+                item-title="nama_tempat"
+                item-value="id"
+                label="Tujuan SPPD *"
+                :error-messages="pesanValidasi('surat_tugas_tujuan_id')"
+                :disabled="!tujuanSurat.length"
+              />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+
+            <VCol cols="12">
+              <div class="border rounded pa-3">
+                <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-1">
+                  <div class="text-subtitle-2 font-weight-medium">Dari Surat Tugas (read-only)</div>
+                  <VBtn
+                    size="x-small"
+                    variant="text"
+                    color="primary"
+                    prepend-icon="bx-link-external"
+                    @click="bukaSuratTugas"
+                  >
+                    Ubah di Surat Tugas
+                  </VBtn>
+                </div>
+                <div class="text-caption text-medium-emphasis mb-1">Pegawai pada tujuan ini (dari Surat Tugas)</div>
+                <div v-if="pegawaiTujuan.length" class="d-flex flex-wrap gap-2">
+                  <VChip v-for="pegawai in pegawaiTujuan" :key="pegawai.id" variant="tonal" size="small">
+                    {{ pegawai.nama }}
+                  </VChip>
+                </div>
+                <p v-else class="text-body-2 text-medium-emphasis mb-0">
+                  Belum ada pegawai pada tujuan ini.
+                </p>
+                <div class="text-caption text-medium-emphasis mt-2">
+                  <strong>Tempat tujuan turunan:</strong> {{ turunan.tempat_tujuan || '-' }} ·
+                  <strong>Pejabat tujuan:</strong> {{ turunan.pejabat_nama || '-' }}
+                  <span v-if="turunan.pejabat_nip"> (NIP. {{ turunan.pejabat_nip }})</span>
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  <strong>Lama perjalanan turunan:</strong> {{ turunan.lama_perjalanan_teks }}
+                </div>
+              </div>
+            </VCol>
+
+            <VCol cols="12">
+              <h3 class="text-subtitle-2 font-weight-medium mb-2">Isian SPPD</h3>
+            </VCol>
+            <VCol cols="12" sm="6">
+              <VTextField v-model="form.kode_no" label="Kode nomor" hint="Isian manual (opsional)." persistent-hint />
+            </VCol>
+            <VCol cols="12" sm="6">
+              <VTextField v-model="form.alat_angkut" label="Alat angkut" />
+            </VCol>
+            <VCol cols="12" sm="6">
+              <VTextField v-model="form.instansi_beban" label="Instansi beban" />
+            </VCol>
+            <VCol cols="12" sm="6">
+              <VTextField v-model="form.mata_anggaran" label="Mata anggaran" />
+            </VCol>
+            <VCol cols="12">
+              <VTextarea v-model="form.keterangan_lain" label="Keterangan lain" rows="2" />
+            </VCol>
+            <VCol cols="12">
+              <VTextarea v-model="form.tembusan_sppd" label="Tembusan SPPD" rows="2" />
+            </VCol>
+
+            <VCol cols="12">
+              <div class="d-flex flex-wrap align-center justify-space-between gap-2">
+                <h3 class="text-subtitle-2 font-weight-medium mb-2">Override nilai turunan (opsional)</h3>
+                <VBtn
+                  size="x-small"
+                  variant="tonal"
+                  prepend-icon="bx-reset"
+                  @click="kembaliKeSuratTugas"
+                >
+                  Kembali ke nilai Surat Tugas/otomatis
+                </VBtn>
+              </div>
+            </VCol>
+            <VCol cols="12" sm="6">
               <VTextField
                 v-model="form.nomor_sppd"
-                label="Nomor SPPD *"
-                :error-messages="pesanValidasi('nomor_sppd')"
+                :label="`Nomor SPPD (turunan: ${turunan.nomor_sppd || '-'})`"
+                :hint="form.nomor_sppd ? 'Memakai isian manual.' : 'Mengikuti nomor Surat Tugas.'"
+                persistent-hint
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('nomor_sppd')"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VTextField
                 v-model="form.lembar_ke"
-                label="Lembar ke"
+                :label="`Lembar ke (turunan: ${turunan.lembar_ke || '-'})`"
+                :hint="form.lembar_ke ? 'Memakai isian manual. Lembar ke membedakan SPPD dalam satu Surat Tugas.' : 'Mengikuti urutan tujuan. Lembar ke membedakan SPPD dalam satu Surat Tugas.'"
+                persistent-hint
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('lembar_ke')"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.kode_no"
-                label="Kode nomor"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.alat_angkut"
-                label="Alat angkut"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.instansi_beban"
-                label="Instansi beban"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VTextField
                 v-model="form.tempat_berangkat"
-                label="Tempat berangkat *"
-                :error-messages="pesanValidasi('tempat_berangkat')"
+                :label="`Tempat berangkat (turunan: ${turunan.tempat_berangkat || '-'})`"
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('tempat_berangkat')"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VTextField
-                v-model="form.tempat_tujuan"
-                label="Tempat tujuan *"
-                :error-messages="pesanValidasi('tempat_tujuan')"
+                v-model="form.tempat_dikeluarkan"
+                :label="`Tempat dikeluarkan (turunan: ${turunan.tempat_dikeluarkan || '-'})`"
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('tempat_dikeluarkan')"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VTextField
                 v-model="form.tanggal_berangkat"
                 type="date"
-                label="Tanggal berangkat *"
-                :error-messages="pesanValidasi('tanggal_berangkat')"
+                :label="`Tanggal berangkat (turunan: ${turunan.tanggal_berangkat || '-'})`"
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('tanggal_berangkat')"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VTextField
                 v-model="form.tanggal_kembali"
                 type="date"
-                label="Tanggal kembali *"
+                :label="`Tanggal kembali (turunan: ${turunan.tanggal_kembali || '-'})`"
                 :error-messages="pesanValidasi('tanggal_kembali')"
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('tanggal_kembali')"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.mata_anggaran"
-                label="Mata anggaran"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.tempat_dikeluarkan"
-                label="Tempat dikeluarkan"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <VTextField
                 v-model="form.tanggal_dikeluarkan"
                 type="date"
-                label="Tanggal dikeluarkan"
-              />
-            </VCol>
-            <VCol cols="12">
-              <VTextarea
-                v-model="form.keterangan_lain"
-                label="Keterangan lain"
-                rows="2"
-              />
-            </VCol>
-            <VCol cols="12">
-              <VTextarea
-                v-model="form.tembusan_sppd"
-                label="Tembusan SPPD"
-                rows="2"
+                :label="`Tanggal dikeluarkan (turunan: ${turunan.tanggal_dikeluarkan || '-'})`"
+                append-inner-icon="bx-reset"
+                @click:append-inner="kosongkan('tanggal_dikeluarkan')"
               />
             </VCol>
           </VRow>
@@ -938,77 +742,34 @@ onMounted(async () => {
           </div>
 
           <template v-if="form.pengikut.length">
-            <VRow
-              v-for="(pengikut, indeks) in form.pengikut"
-              :key="indeks"
-              class="mt-2"
-            >
-              <VCol
-                cols="12"
-                sm="6"
-                md="3"
-              >
+            <VRow v-for="(pengikut, indeks) in form.pengikut" :key="indeks" class="mt-2">
+              <VCol cols="12" sm="6" md="3">
                 <VTextField
                   v-model="pengikut.nama"
                   label="Nama"
                   :error-messages="pesanValidasi(`pengikut.${indeks}.nama`)"
                 />
               </VCol>
-              <VCol
-                cols="12"
-                sm="6"
-                md="3"
-              >
-                <VTextField
-                  v-model="pengikut.umur"
-                  type="number"
-                  min="0"
-                  max="120"
-                  label="Umur"
-                />
+              <VCol cols="12" sm="6" md="3">
+                <VTextField v-model="pengikut.umur" type="number" min="0" max="120" label="Umur" />
               </VCol>
-              <VCol
-                cols="12"
-                sm="6"
-                md="3"
-              >
-                <VTextField
-                  v-model="pengikut.hubungan_keterangan"
-                  label="Hubungan / keterangan"
-                />
+              <VCol cols="12" sm="6" md="3">
+                <VTextField v-model="pengikut.hubungan_keterangan" label="Hubungan / keterangan" />
               </VCol>
-              <VCol
-                cols="12"
-                sm="6"
-                md="3"
-                class="d-flex align-end"
-              >
-                <VBtn
-                  color="error"
-                  variant="text"
-                  size="small"
-                  @click="form.pengikut.splice(indeks, 1)"
-                >
+              <VCol cols="12" sm="6" md="3" class="d-flex align-end">
+                <VBtn color="error" variant="text" size="small" @click="form.pengikut.splice(indeks, 1)">
                   Hapus
                 </VBtn>
               </VCol>
             </VRow>
           </template>
-          <p
-            v-else
-            class="text-body-2 text-medium-emphasis mt-2"
-          >
+          <p v-else class="text-body-2 text-medium-emphasis mt-2">
             Tidak ada pengikut.
           </p>
         </VCardText>
         <VDivider />
         <VCardActions class="justify-end">
-          <VBtn
-            variant="tonal"
-            @click="formTampil = false"
-          >
-            Batal
-          </VBtn>
+          <VBtn variant="tonal" @click="formTampil = false">Batal</VBtn>
           <VBtn
             color="primary"
             :disabled="sedangMenyimpan"
@@ -1020,11 +781,7 @@ onMounted(async () => {
       </VCard>
     </VDialog>
 
-    <VDialog
-      v-model="detailTampil"
-      max-width="800"
-      scrollable
-    >
+    <VDialog v-model="detailTampil" max-width="800" scrollable>
       <VCard v-if="detail">
         <VCardItem>
           <VCardTitle>Detail SPPD</VCardTitle>
@@ -1032,19 +789,19 @@ onMounted(async () => {
         <VDivider />
         <VCardText>
           <VRow>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <span class="text-caption text-medium-emphasis">Nomor</span>
               <p class="font-weight-medium mb-0">{{ detail.nomor_sppd }}</p>
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
+              <span class="text-caption text-medium-emphasis">Lembar ke</span>
+              <p class="mb-0">{{ detail.lembar_ke || '-' }}</p>
+            </VCol>
+            <VCol cols="12">
               <span class="text-caption text-medium-emphasis">Pegawai</span>
-              <p class="mb-0">{{ detail.pegawai?.nama || '-' }}</p>
+              <p class="mb-0">
+                {{ (detail.pegawai_bersama || []).map(p => p.nama).join(', ') || '-' }}
+              </p>
             </VCol>
             <VCol cols="12">
               <span class="text-caption text-medium-emphasis">Surat tugas</span>
@@ -1054,17 +811,11 @@ onMounted(async () => {
               <span class="text-caption text-medium-emphasis">Tujuan</span>
               <p class="mb-0">{{ detail.tempat_tujuan }}</p>
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <span class="text-caption text-medium-emphasis">Berangkat</span>
               <p class="mb-0">{{ detail.tanggal_berangkat }}</p>
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <span class="text-caption text-medium-emphasis">Kembali</span>
               <p class="mb-0">{{ detail.tanggal_kembali }}</p>
             </VCol>
@@ -1072,17 +823,11 @@ onMounted(async () => {
               <span class="text-caption text-medium-emphasis">Lama perjalanan</span>
               <p class="mb-0">{{ detail.lama_perjalanan_teks }} ({{ detail.lama_perjalanan_hari }} hari)</p>
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <span class="text-caption text-medium-emphasis">Alat angkut</span>
               <p class="mb-0">{{ detail.alat_angkut || '-' }}</p>
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
+            <VCol cols="12" sm="6">
               <span class="text-caption text-medium-emphasis">Lembar / kode</span>
               <p class="mb-0">{{ detail.lembar_ke || '-' }} / {{ detail.kode_no || '-' }}</p>
             </VCol>
@@ -1090,11 +835,7 @@ onMounted(async () => {
 
           <h3 class="text-subtitle-2 font-weight-medium mt-5">Pegawai dalam SPPD</h3>
           <div class="overflow-x-auto mt-2">
-            <VTable
-              density="compact"
-              class="text-body-2"
-              style="min-width: 400px;"
-            >
+            <VTable density="compact" class="text-body-2" style="min-width: 400px;">
               <thead>
                 <tr>
                   <th class="text-left">Nama</th>
@@ -1103,10 +844,7 @@ onMounted(async () => {
                 </tr>
               </thead>
               <tbody>
-                <tr
-                  v-for="(pegawai, indeks) in detail.pegawai_bersama"
-                  :key="indeks"
-                >
+                <tr v-for="(pegawai, indeks) in detail.pegawai_bersama" :key="indeks">
                   <td>{{ pegawai.nama }}</td>
                   <td>{{ pegawai.nip || '-' }}</td>
                   <td>{{ pegawai.jabatan || '-' }}</td>
@@ -1117,11 +855,7 @@ onMounted(async () => {
 
           <h3 class="text-subtitle-2 font-weight-medium mt-5">Pengikut</h3>
           <div class="overflow-x-auto mt-2">
-            <VTable
-              density="compact"
-              class="text-body-2"
-              style="min-width: 400px;"
-            >
+            <VTable density="compact" class="text-body-2" style="min-width: 400px;">
               <thead>
                 <tr>
                   <th class="text-left">Nama</th>
@@ -1131,17 +865,9 @@ onMounted(async () => {
               </thead>
               <tbody>
                 <tr v-if="!detail.pengikut?.length">
-                  <td
-                    colspan="3"
-                    class="text-center pa-3 text-medium-emphasis"
-                  >
-                    Tidak ada pengikut.
-                  </td>
+                  <td colspan="3" class="text-center pa-3 text-medium-emphasis">Tidak ada pengikut.</td>
                 </tr>
-                <tr
-                  v-for="(pengikut, indeks) in detail.pengikut"
-                  :key="indeks"
-                >
+                <tr v-for="(pengikut, indeks) in detail.pengikut" :key="indeks">
                   <td>{{ pengikut.nama }}</td>
                   <td>{{ pengikut.umur ?? '-' }}</td>
                   <td>{{ pengikut.hubungan_keterangan || '-' }}</td>
@@ -1152,12 +878,7 @@ onMounted(async () => {
         </VCardText>
         <VDivider />
         <VCardActions class="justify-end">
-          <VBtn
-            variant="tonal"
-            @click="detailTampil = false"
-          >
-            Tutup
-          </VBtn>
+          <VBtn variant="tonal" @click="detailTampil = false">Tutup</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>

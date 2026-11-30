@@ -26,6 +26,13 @@ import VerticalNavLink from '@layouts/components/VerticalNavLink.vue'
   />
   <VerticalNavLink
     :item="{
+      title: 'Tempat Tujuan',
+      icon: 'bx-map',
+      to: '/tujuan',
+    }"
+  />
+  <VerticalNavLink
+    :item="{
       title: 'Surat Tugas',
       icon: 'bx-file',
       to: '/surat-tugas',

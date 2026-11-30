@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\SekolahSetting;
 use App\Models\Sppd;
 use App\Models\SuratTugas;
+use App\Services\LaporanDataTurunan;
+use App\Services\SppdDataTurunan;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\PhpWord;
@@ -246,16 +248,8 @@ class EksporWord
             ['Hari', $surat->hari ?: Terbilang::rentangHari($surat->tanggal_pelaksanaan, $surat->tanggal_selesai)],
             ['Tanggal', Terbilang::rentangTanggal($surat->tanggal_pelaksanaan, $surat->tanggal_selesai)],
             ['Jam', $surat->jam ?: '................................'],
-            ['Tempat', $surat->tempat],
+            ['Tempat', $surat->tujuanTugas->pluck('nama_tempat')->filter()->implode(', ') ?: $surat->tempat],
         ]);
-
-        $tujuanKhusus = $surat->pegawai->filter(fn ($pegawai) => trim((string) $pegawai->pivot->tempat_tujuan) !== '');
-        if ($tujuanKhusus->isNotEmpty()) {
-            $this->tulis('Tempat/tujuan khusus per pegawai :');
-            foreach ($tujuanKhusus as $pegawai) {
-                $this->tulis($pegawai->nama.' : '.$pegawai->pivot->tempat_tujuan);
-            }
-        }
 
         $this->tulis('IV. Demikian Surat Tugas ini dibuat agar dilaksanakan dengan sebaik-baiknya.');
 
@@ -296,28 +290,29 @@ class EksporWord
         }
     }
 
-    /** Daftar pegawai pada satu SPPD (kolektif memakai pegawaiBersama). */
+    /** Daftar pegawai efektif SPPD dari service terpusat. */
     private function daftarPegawai(Sppd $sppd)
     {
-        return $sppd->pegawaiBersama->isNotEmpty()
-            ? $sppd->pegawaiBersama
-            : collect(array_filter([$sppd->pegawai]));
+        return app(SppdDataTurunan::class)->nilai($sppd)['pegawai'];
     }
 
     private function tambahSppdDepan(SuratTugas $surat, Sppd $sppd): void
     {
         $this->tambahKop();
+        $t = app(SppdDataTurunan::class)->nilai($sppd);
+        $lembar = $this->sekolah->tampilkan_lembar_kode && filled($t['lembar_ke']) ? $t['lembar_ke'] : '........';
+        $kode = $this->sekolah->tampilkan_lembar_kode && $sppd->kode_no ? $sppd->kode_no : '........';
 
-        $this->tulis('Lembar ke : '.($this->sekolah->tampilkan_lembar_kode && $sppd->lembar_ke ? $sppd->lembar_ke : '........'), [], ['alignment' => 'right', 'spaceAfter' => 0]);
-        $this->tulis('Kode No   : '.($this->sekolah->tampilkan_lembar_kode && $sppd->kode_no ? $sppd->kode_no : '........'), [], ['alignment' => 'right', 'spaceAfter' => 0]);
-        $this->tulis('Nomor     : '.$sppd->nomor_sppd, [], ['alignment' => 'right', 'spaceAfter' => 120]);
+        $this->tulis('Lembar ke : '.$lembar, [], ['alignment' => 'right', 'spaceAfter' => 0]);
+        $this->tulis('Kode No   : '.$kode, [], ['alignment' => 'right', 'spaceAfter' => 0]);
+        $this->tulis('Nomor     : '.($t['nomor_sppd'] ?: '....................'), [], ['alignment' => 'right', 'spaceAfter' => 120]);
 
         $this->tulis('SURAT PERINTAH PERJALANAN DINAS', ['bold' => true, 'underline' => true, 'size' => 13], [
             'alignment' => 'center',
             'spaceAfter' => 160,
         ]);
 
-        $daftarPegawai = $this->daftarPegawai($sppd);
+        $daftarPegawai = $t['pegawai'];
         $kolektif = $daftarPegawai->count() > 1;
 
         $namaPegawai = [];
@@ -354,16 +349,16 @@ class EksporWord
             : "........................\n........................";
 
         $baris = [
-            ['1', 'Pejabat berwenang yang memberi perintah', (string) $this->sekolah->kepala_sekolah_nama],
+            ['1', 'Pejabat berwenang yang memberi perintah', (string) $t['pejabat_pemberi_perintah_nama']],
             ['2', 'Nama pegawai yang diperintahkan', implode("\n", $namaPegawai)],
             ['3', $labelPangkat, implode("\n", $rincianPegawai)],
-            ['4', 'Maksud perjalanan', (string) $surat->maksud],
+            ['4', 'Maksud perjalanan', (string) $t['maksud']],
             ['5', 'Alat angkutan yang dipergunakan', (string) $sppd->alat_angkut],
-            ['6', "a. Tempat berangkat\nb. Tempat tujuan", 'a. '.$sppd->tempat_berangkat."\nb. ".$sppd->tempat_tujuan],
+            ['6', "a. Tempat berangkat\nb. Tempat tujuan", 'a. '.$t['tempat_berangkat']."\nb. ".$t['tempat_tujuan']],
             ['7', "a. Lama perjalanan dinas\nb. Tanggal berangkat\nc. Tanggal harus kembali",
-                'a. '.Terbilang::lamaPerjalanan((int) $sppd->lama_perjalanan_hari)."\n"
-                .'b. '.Terbilang::tanggal($sppd->tanggal_berangkat)."\n"
-                .'c. '.Terbilang::tanggal($sppd->tanggal_kembali)],
+                'a. '.$t['lama_perjalanan_teks']."\n"
+                .'b. '.Terbilang::tanggal($t['tanggal_berangkat'])."\n"
+                .'c. '.Terbilang::tanggal($t['tanggal_kembali'])],
             ['8', 'Pengikut', $pengikut],
             ['9', 'Pembebanan anggaran', '1. Instansi : a. '.$sppd->instansi_beban."\n2. Mata anggaran : b. ".$sppd->mata_anggaran],
             ['10', 'Keterangan lain', (string) ($sppd->keterangan_lain ?: '-')],
@@ -378,7 +373,7 @@ class EksporWord
         }
 
         $this->tulis('Tembusan Disampaikan kepada Yth.', ['bold' => true], ['spaceBefore' => 160]);
-        $tembusan = $sppd->tembusan_sppd ?: $this->sekolah->tembusan_default;
+        $tembusan = $t['tembusan_sppd'];
         if ($tembusan) {
             $nomor = 1;
             foreach (preg_split('/\r\n|\r|\n/', $tembusan) ?: [] as $barisTembusan) {
@@ -390,40 +385,44 @@ class EksporWord
             $this->tulis("1. ....................\n2. ....................\n3. ....................");
         }
 
-        $this->tulis('Dikeluarkan di '.$sppd->tempat_dikeluarkan, [], ['spaceBefore' => 160]);
-        $this->tulis('Pada tanggal '.Terbilang::tanggal($sppd->tanggal_dikeluarkan));
+        $this->tulis('Dikeluarkan di '.$t['tempat_dikeluarkan'], [], ['spaceBefore' => 160]);
+        $this->tulis('Pada tanggal '.Terbilang::tanggal($t['tanggal_dikeluarkan']));
         $this->tambahTtd('', ['Kepala '.$this->sekolah->nama_sekolah]);
     }
 
     private function tambahSppdBelakang(SuratTugas $surat, Sppd $sppd): void
     {
+        $t = app(SppdDataTurunan::class)->nilai($sppd);
+        $pejabatNama = $t['pejabat_nama'] ?: '................................';
+        $pejabatNip = $t['pejabat_nip'] ?: '................................';
+
         $tabel = $this->bagian->addTable(['borderSize' => 6, 'borderColor' => '000000']);
         $lebar = Converter::cmToTwip(9);
 
         $tabel->addRow();
         $this->tulisBeberapaBaris($tabel->addCell($lebar), implode("\n", [
-            'I Berangkat dari : '.$sppd->tempat_berangkat.' (tempat kedudukan)',
-            'Pada tanggal : '.Terbilang::tanggal($sppd->tanggal_berangkat),
+            'I Berangkat dari : '.$t['tempat_berangkat'].' (tempat kedudukan)',
+            'Pada tanggal : '.Terbilang::tanggal($t['tanggal_berangkat']),
             'Kepala Sekolah / Pejabat yang memberi perintah',
             '',
             $this->sekolah->kepala_sekolah_nama,
             'NIP. '.($this->sekolah->kepala_sekolah_nip ?: '................................'),
         ]));
-        $this->tulisBeberapaBaris($tabel->addCell($lebar), 'Ke : '.$sppd->tempat_tujuan);
+        $this->tulisBeberapaBaris($tabel->addCell($lebar), 'Ke : '.$t['tempat_tujuan']);
 
         $tabel->addRow();
         $this->tulisBeberapaBaris($tabel->addCell($lebar), implode("\n", [
-            'II Tiba di : '.$sppd->tempat_tujuan,
-            'Pada tanggal : '.Terbilang::tanggal($sppd->tanggal_berangkat),
-            'Kepala Sekolah / Pejabat tujuan',
+            'II Tiba di : '.$t['tempat_tujuan'],
+            'Pada tanggal : '.Terbilang::tanggal($t['tanggal_berangkat']),
+            ($t['pejabat_jabatan'] ?: 'Pejabat tujuan'),
             '',
-            $surat->pejabat_tujuan_nama ?: '................................',
-            'NIP. '.($surat->pejabat_tujuan_nip ?: '................................'),
+            $pejabatNama,
+            'NIP. '.$pejabatNip,
         ]));
         $this->tulisBeberapaBaris($tabel->addCell($lebar), implode("\n", [
-            'Berangkat dari : '.$sppd->tempat_tujuan,
-            'Ke : '.$sppd->tempat_berangkat,
-            'Pada tanggal : '.Terbilang::tanggal($sppd->tanggal_kembali),
+            'Berangkat dari : '.$t['tempat_tujuan'],
+            'Ke : '.$t['tempat_berangkat'],
+            'Pada tanggal : '.Terbilang::tanggal($t['tanggal_kembali']),
             '',
             $this->sekolah->kepala_sekolah_nama,
             'NIP. '.($this->sekolah->kepala_sekolah_nip ?: '................................'),
@@ -437,8 +436,8 @@ class EksporWord
         $tabel->addRow();
         $sel = $tabel->addCell(Converter::cmToTwip(18), ['gridSpan' => 2]);
         $this->tulisBeberapaBaris($sel, implode("\n", [
-            'V Tiba kembali di : '.$sppd->tempat_berangkat.' (tempat kedudukan)',
-            'Pada tanggal : '.Terbilang::tanggal($sppd->tanggal_kembali),
+            'V Tiba kembali di : '.$t['tempat_berangkat'].' (tempat kedudukan)',
+            'Pada tanggal : '.Terbilang::tanggal($t['tanggal_kembali']),
             'Telah diperiksa dengan keterangan bahwa perjalanan tersebut di atas benar dilakukan atas perintah dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.',
             'Pejabat yang memberi perintah',
             '',
@@ -473,45 +472,49 @@ class EksporWord
         }
 
         $this->tambahKop();
+        $nilai = app(LaporanDataTurunan::class)->nilai($surat, $laporan, $this->sekolah);
+
         $this->tulis('LAPORAN PERJALANAN DINAS', ['bold' => true, 'underline' => true, 'size' => 13], [
             'alignment' => 'center',
             'spaceAfter' => 180,
         ]);
 
         $bagian = [
-            ['I', 'DASAR SURAT DARI', $laporan->dasar_surat],
-            ['II', 'MAKSUD DAN TUJUAN', $laporan->maksud_tujuan],
-            ['III', 'WAKTU PELAKSANAAN', $laporan->waktu_pelaksanaan],
-            ['V', 'DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI', $laporan->daerah_tujuan],
-            ['VI', 'HADIR DALAM PERTEMUAN', $laporan->hadir_dalam_pertemuan],
-            ['VII', 'PETUNJUK / ARAH YANG DIBERIKAN', $laporan->petunjuk_arahan],
-            ['VIII', 'MASALAH TEMUAN', $laporan->masalah_temuan],
-            ['IX', 'SARAN TINDAKAN', $laporan->saran_tindakan],
-            ['X', 'LAIN-LAIN', $laporan->lain_lain],
+            ['I', 'DASAR SURAT DARI', $nilai['dasar_surat']],
+            ['II', 'MAKSUD DAN TUJUAN', $nilai['maksud_tujuan']],
+            ['III', 'WAKTU PELAKSANAAN', $nilai['waktu_pelaksanaan']],
+            ['V', 'DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI', $nilai['daerah_tujuan']],
+            ['VI', 'HADIR DALAM PERTEMUAN', $nilai['hadir_dalam_pertemuan']],
+            ['VII', 'PETUNJUK / ARAH YANG DIBERIKAN', $nilai['petunjuk_arahan']],
+            ['VIII', 'MASALAH TEMUAN', $nilai['masalah_temuan']],
+            ['IX', 'SARAN TINDAKAN', $nilai['saran_tindakan']],
+            ['X', 'LAIN-LAIN', $nilai['lain_lain']],
         ];
 
+        $pegawaiLaporan = $nilai['pegawai'];
+
         $tabel = $this->bagian->addTable(['borderSize' => 0]);
-        foreach ($bagian as [$nomor, $label, $nilai]) {
-            $this->tambahBarisLaporan($tabel, $nomor, $label, $nilai);
+        foreach ($bagian as [$nomor, $label, $nilaiBaris]) {
+            $this->tambahBarisLaporan($tabel, $nomor, $label, $nilaiBaris);
 
             if ($nomor === 'III') {
                 $namaPetugas = [];
-                foreach ($surat->pegawai as $pegawai) {
-                    $namaPetugas[] = ($surat->pegawai->search($pegawai, true) + 1).'. '.$pegawai->nama
+                foreach ($pegawaiLaporan as $pegawai) {
+                    $namaPetugas[] = ($pegawaiLaporan->search($pegawai, true) + 1).'. '.$pegawai->nama
                         .($pegawai->nip ? ' (NIP. '.$pegawai->nip.')' : '');
                 }
                 $this->tambahBarisLaporan($tabel, 'IV', 'NAMA PETUGAS', implode("\n", $namaPetugas));
             }
         }
 
-        $this->tulis($this->sekolah->kota_penandatanganan.', '.Terbilang::tanggal($laporan->tanggal_laporan), [], [
+        $this->tulis($this->sekolah->kota_penandatanganan.', '.Terbilang::tanggal($nilai['tanggal_laporan']), [], [
             'alignment' => 'right',
             'spaceBefore' => 240,
         ]);
         $this->tulis('PELAPOR', ['bold' => true], ['alignment' => 'center', 'spaceBefore' => 160, 'spaceAfter' => 160]);
 
         $tabelPelapor = $this->bagian->addTable(['borderSize' => 0]);
-        foreach ($surat->pegawai->chunk(2) as $pasangan) {
+        foreach ($pegawaiLaporan->chunk(2) as $pasangan) {
             $tabelPelapor->addRow();
             foreach ($pasangan as $pegawai) {
                 $sel = $tabelPelapor->addCell(Converter::cmToTwip(9));

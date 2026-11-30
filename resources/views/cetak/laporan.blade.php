@@ -1,21 +1,24 @@
 {{--
     Laporan Perjalanan Dinas (Bagian 8.4 + acuan-laporan-perjalanan-dinas.md).
     Variabel: $laporan, $surat (+ pegawai), $sekolah.
+    Nilai I-III dan V dihitung App\Services\LaporanDataTurunan (satu sumber).
     Butir IV berisi pegawai yang ditugaskan (bukan kepala sekolah).
     Blok pelapor: satu per pegawai, dua kolom, nama kapital sesuai acuan.
 --}}
 @php
+    $t = app(\App\Services\LaporanDataTurunan::class)->nilai($surat, $laporan, $sekolah);
     $bagian = [
-        ['I', 'DASAR SURAT DARI', $laporan->dasar_surat],
-        ['II', 'MAKSUD DAN TUJUAN', $laporan->maksud_tujuan],
-        ['III', 'WAKTU PELAKSANAAN', $laporan->waktu_pelaksanaan],
-        ['V', 'DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI', $laporan->daerah_tujuan],
-        ['VI', 'HADIR DALAM PERTEMUAN', $laporan->hadir_dalam_pertemuan],
-        ['VII', 'PETUNJUK / ARAH YANG DIBERIKAN', $laporan->petunjuk_arahan],
-        ['VIII', 'MASALAH TEMUAN', $laporan->masalah_temuan],
-        ['IX', 'SARAN TINDAKAN', $laporan->saran_tindakan],
-        ['X', 'LAIN-LAIN', $laporan->lain_lain],
+        ['I', 'DASAR SURAT DARI', $t['dasar_surat']],
+        ['II', 'MAKSUD DAN TUJUAN', $t['maksud_tujuan']],
+        ['III', 'WAKTU PELAKSANAAN', $t['waktu_pelaksanaan']],
+        ['V', 'DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI', $t['daerah_tujuan']],
+        ['VI', 'HADIR DALAM PERTEMUAN', $t['hadir_dalam_pertemuan']],
+        ['VII', 'PETUNJUK / ARAH YANG DIBERIKAN', $t['petunjuk_arahan']],
+        ['VIII', 'MASALAH TEMUAN', $t['masalah_temuan']],
+        ['IX', 'SARAN TINDAKAN', $t['saran_tindakan']],
+        ['X', 'LAIN-LAIN', $t['lain_lain']],
     ];
+    $pegawaiLaporan = $t['pegawai'];
 @endphp
 <div class="halaman">
     @include('cetak.partials.kop', ['sekolah' => $sekolah])
@@ -36,7 +39,7 @@
                     <td class="laporan-label">NAMA PETUGAS</td>
                     <td class="laporan-titik">:</td>
                     <td>
-                        @foreach ($surat->pegawai as $pegawai)
+                        @foreach ($pegawaiLaporan as $pegawai)
                             <div>{{ $loop->iteration }}. {{ $pegawai->nama }}{{ $pegawai->nip ? ' (NIP. '.$pegawai->nip.')' : '' }}</div>
                         @endforeach
                     </td>
@@ -46,12 +49,12 @@
     </table>
 
     <div style="text-align: right; margin-top: 18px;">
-        {{ $sekolah->kota_penandatanganan }}, {{ \App\Support\Terbilang::tanggal($laporan->tanggal_laporan) }}
+        {{ $sekolah->kota_penandatanganan }}, {{ \App\Support\Terbilang::tanggal($t['tanggal_laporan']) }}
     </div>
     <div class="pelapor-judul">PELAPOR</div>
 
     <table class="tabel-pelapor">
-        @foreach ($surat->pegawai->chunk(2) as $pasangan)
+        @foreach ($pegawaiLaporan->chunk(2) as $pasangan)
             <tr>
                 @foreach ($pasangan as $pegawai)
                     <td>

@@ -1,16 +1,22 @@
 {{--
-    Surat Tugas (Bagian 8.1). Variabel: $surat (SuratTugas + pegawai), $sekolah.
-    Tempat/tujuan khusus per pegawai (Bagian 14.9) ditampilkan bila berbeda dari tempat umum.
+    Surat Tugas (Bagian 8.1). Variabel: $surat (SuratTugas + tujuanTugas + pegawai), $sekolah.
+    Tempat diambil dari daftar tujuan surat tugas (Fase 9b).
 --}}
 @php
     $tembusan = $surat->tembusan ?: $sekolah->tembusan_default;
-    $tujuanKhusus = $surat->pegawai->filter(fn ($pegawai) => trim((string) $pegawai->pivot->tempat_tujuan) !== '');
+    $daftarTujuan = $surat->tujuanTugas ?? collect();
+    $tempatTeks = $daftarTujuan
+        ->pluck('nama_tempat')
+        ->map(fn ($nilai) => trim((string) $nilai))
+        ->filter()
+        ->implode(', ');
+    $tempatTeks = $tempatTeks !== '' ? $tempatTeks : $surat->tempat;
 @endphp
 <div class="halaman">
     @include('cetak.partials.kop', ['sekolah' => $sekolah])
 
     <div class="judul-surat">S U R A T &nbsp;&nbsp; T U G A S</div>
-    <div class="nomor-surat">Nomor : {{ $surat->nomor_surat_tugas }}</div>
+    <div class="nomor-surat">Nomor : {{ $surat->nomor_surat_tugas ?: '....................' }}</div>
 
     <table class="tabel-butir">
         <tr>
@@ -70,19 +76,9 @@
                     </tr>
                     <tr>
                         <td class="rincian-label">Tempat</td>
-                        <td>: {{ $surat->tempat }}</td>
+                        <td>: {{ $tempatTeks ?: '................................' }}</td>
                     </tr>
                 </table>
-                @if ($tujuanKhusus->isNotEmpty())
-                    <div class="butir-isi" style="margin-top: 4px;">
-                        Tempat/tujuan khusus per pegawai :
-                        @foreach ($tujuanKhusus as $pegawai)
-                            <div style="margin-left: 22mm;">
-                                {{ $pegawai->nama }} : {{ $pegawai->pivot->tempat_tujuan }}
-                            </div>
-                        @endforeach
-                    </div>
-                @endif
             </td>
         </tr>
         <tr>

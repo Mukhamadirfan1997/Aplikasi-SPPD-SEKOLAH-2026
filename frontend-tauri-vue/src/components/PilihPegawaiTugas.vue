@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 const props = defineProps({
   pegawaiTersedia: { type: Array, default: () => [] },
+  tujuan: { type: Array, default: () => [] },
   modelValue: { type: Array, default: () => [] },
 })
 
@@ -23,6 +24,20 @@ const tersaring = computed(() => {
 
 const idTerpilih = computed(() => props.modelValue.map(item => item.id))
 
+// Nilai pilihan tujuan memakai posisi baris (1-based) agar tujuan baru yang
+// belum punya id tetap bisa dipilih.
+const pilihanTujuan = computed(() => props.tujuan.map((item, indeks) => ({
+  title: item.nama_tempat || `Tujuan ${indeks + 1}`,
+  value: indeks + 1,
+})))
+
+function nilaiTujuan(item) {
+  if (item?.tujuan_urutan) return item.tujuan_urutan
+  if (!item?.surat_tugas_tujuan_id) return null
+  const indeks = props.tujuan.findIndex(t => Number(t.id) === Number(item.surat_tugas_tujuan_id))
+  return indeks >= 0 ? indeks + 1 : null
+}
+
 function terpilih(id) {
   return idTerpilih.value.includes(id)
 }
@@ -37,7 +52,12 @@ function pilih(pegawai) {
     return
   }
 
-  ganti([...props.modelValue, { id: pegawai.id, tugas: pegawai.jabatan || '', tempat_tujuan: '' }])
+  ganti([...props.modelValue, {
+    id: pegawai.id,
+    tugas: pegawai.jabatan || '',
+    tujuan_urutan: props.tujuan.length === 1 ? 1 : null,
+    surat_tugas_tujuan_id: props.tujuan.length === 1 ? props.tujuan[0].id || null : null,
+  }])
 }
 
 function hapus(id) {
@@ -48,8 +68,17 @@ function ubahTugas(id, nilai) {
   ganti(props.modelValue.map(item => (item.id === id ? { ...item, tugas: nilai } : item)))
 }
 
-function ubahTujuan(id, nilai) {
-  ganti(props.modelValue.map(item => (item.id === id ? { ...item, tempat_tujuan: nilai } : item)))
+function ubahTujuan(item, nilai) {
+  const indeks = Number(nilai) - 1
+  const baris = props.tujuan[indeks]
+  ganti(props.modelValue.map((isi) => {
+    if (isi.id !== item.id) return isi
+    return {
+      ...isi,
+      tujuan_urutan: nilai || null,
+      surat_tugas_tujuan_id: baris?.id || null,
+    }
+  }))
 }
 
 function pindah(indeks, arah) {
@@ -201,13 +230,14 @@ function namaPegawai(id) {
                 @update:model-value="nilai => ubahTugas(item.id, nilai)"
               />
 
-              <VTextField
-                :model-value="item.tempat_tujuan || ''"
-                label="Tempat/tujuan khusus (opsional)"
-                placeholder="Kosongkan jika sama dengan tempat di surat"
+              <VSelect
+                :model-value="nilaiTujuan(item)"
+                :items="pilihanTujuan"
+                label="Tempat tujuan *"
+                placeholder="Pilih tujuan"
                 density="compact"
                 hide-details
-                @update:model-value="nilai => ubahTujuan(item.id, nilai)"
+                @update:model-value="nilai => ubahTujuan(item, nilai)"
               />
             </div>
 

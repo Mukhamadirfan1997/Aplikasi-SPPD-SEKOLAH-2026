@@ -52,4 +52,18 @@ class LaporanPerjalanan extends Model
     {
         return $this->belongsTo(SuratTugas::class);
     }
+
+    /**
+     * Nilai efektif (override ?? turunan Surat Tugas) dari service terpusat.
+     *
+     * @return array<string, mixed>
+     */
+    public function nilaiTurunan(): array
+    {
+        return app(\App\Services\LaporanDataTurunan::class)->nilai(
+            $this->suratTugas,
+            $this,
+            \App\Models\SekolahSetting::first(),
+        );
+    }
 }

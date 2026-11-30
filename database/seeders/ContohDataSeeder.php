@@ -18,6 +18,7 @@ class ContohDataSeeder extends Seeder
         $this->call([
             SekolahSettingSeeder::class,
             PegawaiSeeder::class,
+            TujuanSeeder::class,
             SuratTugasSeeder::class,
         ]);
     }

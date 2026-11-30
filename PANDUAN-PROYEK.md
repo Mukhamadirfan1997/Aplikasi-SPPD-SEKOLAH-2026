@@ -63,7 +63,7 @@ Staf TU tidak boleh perlu membuka terminal atau menginstal PHP. Spesifikasi:
 1. **Surat Tugas boleh untuk banyak pegawai** (tabel NO, NAMA, NIP, TUGAS). Kolom `tugas` (misal Guru Kelas, Guru PAI, Guru PJOK) disimpan **per pegawai per surat tugas**.
 2. **SPPD boleh kolektif** untuk pegawai dengan tempat/tujuan yang sama; jika berbeda, dibuat terpisah per kelompok tujuan (1 pegawai 1 SPPD bila tujuannya sendiri-sendiri). Tombol **"Buat SPPD"** mengelompokkan otomatis (aturan lengkap di Bagian 14.9). Butir "Pengikut" hanya untuk keluarga/pendamping, **bukan** rekan kerja.
 3. **Laporan Perjalanan Dinas: satu per Surat Tugas**, dengan banyak penandatangan (semua pegawai yang ditugaskan).
-4. **Nomor surat diinput manual dan bebas** (`nomor_surat_tugas`, `nomor_sppd`), karena format tiap dinas berbeda. Tidak ada auto-numbering.
+4. **Nomor Surat Tugas diinput manual dan bebas** (`nomor_surat_tugas`), karena format tiap dinas berbeda. Nomor SPPD, Lembar ke, dan Kode No adalah **nilai turunan** yang dihitung terpusat oleh `SppdDataTurunan` saat ditampilkan/dicetak/diekspor; tidak ditulis duplikat di Blade, controller, maupun `EksporWord`. Nomor SPPD = nomor Surat Tugas **tanpa akhiran**; Lembar ke = urutan tujuan; Kode No = Kode No manual pada Surat Tugas. Pengguna dapat mengubah nilai turunan lewat override, lalu mengembalikannya ke nilai otomatis (lihat 14.10).
 5. **Biaya/kuitansi DITUNDA.** Saat ini belum dibutuhkan. Tabel `sppd_biaya` boleh dibuat di migrasi supaya siap dikembangkan, tetapi **jangan membuat UI biaya, kuitansi, atau endpoint biaya** pada fase awal (lihat fase 10 sebagai opsional). Cetakan SPPD tidak menampilkan biaya.
 6. **Perjalanan 1 hari maupun beberapa hari.** Tanggal pelaksanaan berupa rentang (`tanggal_pelaksanaan` s/d `tanggal_selesai`), lama perjalanan dan tampilan tanggal mengikuti rentang itu (aturan di Bagian 6 dan 8).
 7. **Ekspor PDF dan Word dibutuhkan**, di samping cetak langsung (Bagian 8.6).
@@ -104,10 +104,16 @@ Akun tunggal: `nama`, `username` (unik), `password`.
 `nomor_surat_tugas` (teks bebas), `tanggal_surat`, `maksud` (judul kegiatan, contoh: "Sosialisasi SINDARA"), `hari`, `tanggal_pelaksanaan`, `tanggal_selesai` (nullable, untuk lebih dari 1 hari), `jam` (contoh: "09.00 s/d selesai"), `tempat`, `tembusan` (teks), `pejabat_tujuan_nama`, `pejabat_tujuan_nip` (penandatangan "Tiba di" pada SPPD belakang), `status` (`draf` | `final`).
 
 ### `surat_tugas_pegawai` (pivot)
-`surat_tugas_id`, `pegawai_id`, `tugas` (teks, contoh: Guru Kelas), `tempat_tujuan` (nullable; kosong = pakai `surat_tugas.tempat`), `urutan` (integer). Unik pada (`surat_tugas_id`, `pegawai_id`).
+`surat_tugas_id`, `pegawai_id`, `tugas` (teks, contoh: Guru Kelas), `tempat_tujuan` (nullable; kolom lama, kosong = pakai `surat_tugas.tempat`), `urutan` (integer), `surat_tugas_tujuan_id` (nullable, tautan ke baris tujuan Surat Tugas). Unik pada (`surat_tugas_id`, `pegawai_id`). Kolom lama **tidak dihapus** agar cadangan sebelum Fase 9b tetap dapat dipulihkan.
 
-### `sppd` (satu baris per SPPD; boleh kolektif, lihat 14.9)
-`surat_tugas_id`, `pegawai_id`, `nomor_sppd` (teks bebas), `lembar_ke`, `kode_no`, `alat_angkut` (contoh: Sepeda Motor), `tempat_berangkat`, `tempat_tujuan`, `tanggal_berangkat`, `tanggal_kembali`, `lama_perjalanan_hari` (dihitung backend), `instansi_beban` (contoh: SDN PATUGURAN I REJOSO), `mata_anggaran` (contoh: BOSP), `keterangan_lain`, `tempat_dikeluarkan`, `tanggal_dikeluarkan`, `tembusan_sppd` (teks, tiga baris).
+### `tujuan` (master Tempat Tujuan; Fase 9b)
+`nama_tempat` (unik abaikan huruf/spasi, cari juga lewat `Tujuan::cariNama`), `alamat`, `pejabat_nama`, `pejabat_nip`, `pejabat_jabatan`, `aktif` (boolean). Master hanya dipakai sebagai **sumber saat mengisi** Surat Tugas; setelah tersimpan, dokumen memakai salinan (snapshot) sehingga perubahan/hapus master tidak mengubah arsip.
+
+### `surat_tugas_tujuan` (tujuan dalam satu Surat Tugas; Fase 9b)
+`surat_tugas_id`, `tujuan_id` (nullable; master boleh dihapus), `nama_tempat`, `pejabat_nama`, `pejabat_nip`, `pejabat_jabatan` (snapshot), `urutan`. Satu Surat Tugas dapat memiliki banyak baris tujuan.
+
+### `sppd` (satu baris per SPPD/tujuan; boleh kolektif, lihat 14.10)
+`surat_tugas_id`, `surat_tugas_tujuan_id` (nullable), `pegawai_id` (pegawai utama, kompatibilitas cetak), `nomor_sppd`, `lembar_ke`, `kode_no`, `alat_angkut` (contoh: Sepeda Motor), `tempat_berangkat`, `tempat_tujuan`, `tanggal_berangkat`, `tanggal_kembali`, `lama_perjalanan_hari` (dihitung backend), `instansi_beban` (contoh: SDN PATUGURAN I REJOSO), `mata_anggaran` (contoh: BOSP), `keterangan_lain`, `tempat_dikeluarkan`, `tanggal_dikeluarkan`, `tembusan_sppd` (teks, tiga baris). Kolom yang kini menjadi turunan dibuat **nullable**: kosong berarti pakai nilai dari Surat Tugas; Terbilang/Hari serta format tanggal tetap dihitung oleh layanan. Relasi pegawai tambahan disimpan di `sppd_pegawai`.
 
 ### `sppd_pengikut` (opsional)
 `sppd_id`, `nama`, `umur`, `hubungan_keterangan`.
@@ -131,7 +137,9 @@ Akun tunggal: `nama`, `username` (unik), `password`.
 - Satu pegawai tidak boleh dobel pada satu Surat Tugas.
 - Surat Tugas berstatus `final` tidak dapat diubah, kecuali dikembalikan ke `draf` secara eksplisit.
 - Menghapus Surat Tugas ikut menghapus SPPD, biaya, pengikut, dan laporannya (dengan dialog konfirmasi).
-- Saat "Buat SPPD" ditekan: kelompokkan pegawai berdasarkan tempat/tujuan (lihat 14.9). Tujuan sama → satu SPPD kolektif; tujuan berbeda → SPPD terpisah per kelompok tujuan. Nilai awal dari Surat Tugas (tempat tujuan = `tempat` atau tujuan khusus pegawai, tanggal berangkat/kembali = tanggal pelaksanaan). Jika sudah ada, jangan dobel; tawarkan "Perbarui".
+- Saat "Buat SPPD" ditekan: buat **satu SPPD per tujuan** yang memiliki pegawai (lihat 14.10). Tujuan sama → satu SPPD kolektif; tujuan berbeda → SPPD terpisah. Nilai awal diambil dari Surat Tugas (tempat berangkat = nama sekolah, tempat tujuan = tujuan, tanggal berangkat/kembali = rentang pelaksanaan, lama hari = selisih + 1, instansi beban = nama sekolah, mata anggaran = `BOSP`, alat angkut = `Sepeda Motor`). Jika sudah ada, jangan dobel; kembalikan `409` dengan jumlah yang sudah ada, dan sediakan `perbarui` untuk menyegarkan nilai turunan. **Jangan pernah menghapus** SPPD/laporan yang sudah ada.
+- **Sumber nilai tunggal (Fase 9b):** `SppdDataTurunan` dan `LaporanDataTurunan` menghitung nilai efektif (`override ?? turunan`), flag override, nilai override mentah, dan peringatan. Blade cetak, `EksporWord`, dan API **wajib** memakai layanan itu; dilarang menghitung ulang di tempat lain. Perubahan Surat Tugas otomatis tercermin di SPPD/Laporan yang tidak di-override; frontend memberi peringatan "SPPD/Laporan ikut berubah."
+- Nama master `tujuan` unik (abaikan huruf besar/kecil dan spasi). Impor Excel/CSV mencatat baris valid, duplikat (diperbarui), dan gagal beserta alasannya. Perubahan atau penghapusan master **tidak mengubah** snapshot pada Surat Tugas/SPPD/Laporan.
 
 ## 7. Endpoint API (prefiks `/api`)
 
@@ -142,8 +150,11 @@ Akun tunggal: `nama`, `username` (unik), `password`.
 | GET/PUT | `/pengaturan-sekolah` | satu baris pengaturan |
 | POST | `/pengaturan-sekolah/logo` | unggah logo |
 | apiResource | `/pegawai` | CRUD pegawai, dengan pencarian `?q=` |
-| apiResource | `/surat-tugas` | CRUD, termasuk daftar pegawai + tugas |
-| POST | `/surat-tugas/{id}/buat-sppd` | membuat SPPD untuk semua pegawai |
+| apiResource | `/tujuan` | CRUD master Tempat Tujuan (Fase 9b) |
+| GET | `/tujuan/template?format=xlsx\|csv` | unduh template impor |
+| POST | `/tujuan/import` | impor Excel/CSV, ringkasan valid/duplikat/gagal |
+| apiResource | `/surat-tugas` | CRUD, termasuk daftar tujuan + pegawai dan tugas per pegawai |
+| POST | `/surat-tugas/{id}/buat-sppd` | membuat SPPD per tujuan; `409` bila semua sudah ada, `perbarui` untuk menyegarkan |
 | apiResource | `/sppd` | CRUD SPPD (+ pengikut + biaya) |
 | GET/PUT | `/surat-tugas/{id}/laporan` | laporan perjalanan |
 | GET | `/surat-tugas/{id}/cetak` | data lengkap untuk halaman cetak |
@@ -196,8 +207,9 @@ IV. Demikian Surat Tugas ini dibuat agar dilaksanakan dengan sebaik-sebaiknya.
 Tembusan disampaikan kepada :
  {tembusan}
 ```
+> Fase 9b: butir II dapat memuat beberapa tujuan; **Tempat** dan pejabat tujuan diambil dari baris `surat_tugas_tujuan`, bukan lagi hanya dari kolom lama `tempat`/`pejabat_tujuan_*`.
 
-### 8.2 SPPD Halaman Depan (satu per SPPD; boleh kolektif, lihat 14.9)
+### 8.2 SPPD Halaman Depan (satu per SPPD; boleh kolektif, lihat 14.10)
 ```
 [KOP]
                                    Lembar ke : ........
@@ -234,7 +246,9 @@ Tembusan Disampaikan kepada Yth.        Dikeluarkan di {tempat_dikeluarkan}
                                         NIP.{nip}
 ```
 
-### 8.3 SPPD Halaman Belakang (satu per SPPD; boleh kolektif, lihat 14.9)
+> Fase 9b: **Nomor** = nomor Surat Tugas tanpa akhiran `-1`/`-2`; **Lembar ke** = urutan tujuan; **Kode No** = Kode No manual Surat Tugas. Ketiganya diambil dari `SppdDataTurunan` (nilai efektif `override ?? turunan`), termasuk saat Lembar ke/Kode No disembunyikan oleh `tampilkan_lembar_kode`.
+
+### 8.3 SPPD Halaman Belakang (satu per SPPD; boleh kolektif, lihat 14.10)
 Tabel bernomor Romawi I sampai VII:
 ```
 I   Berangkat dari : {tempat_berangkat} (tempat kedudukan)     | Ke : {tempat_tujuan}
@@ -257,6 +271,8 @@ VII PERHATIAN : {teks_perhatian_sppd}
 ```
 > Teks "PERHATIAN" di contoh asli mengutip SK Direksi tahun 1988 (format lama). Karena itu dibuat **dapat diedit** di pengaturan, jangan ditulis tetap.
 
+> Fase 9b: butir II memakai `pejabat_jabatan` dari baris `surat_tugas_tujuan`; nama pejabat kosong ditampilkan sebagai titik-titik agar bisa diisi tangan. Butir I–V berasal dari `SppdDataTurunan`.
+
 ### 8.4 Laporan Perjalanan Dinas (satu per Surat Tugas)
 ```
 [KOP]
@@ -278,6 +294,8 @@ X    LAIN-LAIN                         : {lain_lain}
     disusun dua kolom agar hemat halaman dan boleh lanjut ke halaman berikutnya)
 ```
 > Catatan: pada contoh asli butir IV "Nama Petugas" terisi nama kepala sekolah, itu keliru. Di aplikasi, butir IV berisi **pegawai yang ditugaskan**.
+
+> Fase 9b: butir I, II, III, dan V adalah nilai turunan dari Surat Tugas lewat `LaporanDataTurunan` (read-only di UI). Butir VI–X berupa narasi pengguna. Override pada I–II dan V dapat dikembalikan ke nilai Surat Tugas. **Tidak** ditambahkan butir "Berdasarkan Surat Tugas Nomor ..." maupun `tampilkan_dasar_surat_tugas`.
 
 ### 8.5 Kuitansi / Rincian Biaya (DITUNDA, belum dibutuhkan)
 > **Jangan dibuat pada fase awal.** Bagian ini hanya catatan untuk pengembangan lanjutan (fase 10): tabel uraian, qty, satuan, harga satuan, jumlah, penanda **riil**, total, kalimat terbilang rupiah, dan tanda tangan penerima, bendahara, dan kepala sekolah.
@@ -311,6 +329,8 @@ mobile-first** dengan grid Vuetify (`VRow`/`VCol cols="12" sm="6" md="4"`): tabe
 `overflow-x-auto`) berubah menjadi kartu (`d-md-none`) di layar hp. Formulir ringkas dengan label jelas, pesan validasi
 per kolom dalam Bahasa Indonesia, tombol simpan yang menunjukkan status memuat, dialog konfirmasi untuk hapus, tampilan
 nyaman di layar laptop sekolah (1366×768) maupun ponsel. Warna utama tema diubah ke hijau teal `#0F766E`.
+
+Halaman **Tempat Tujuan** (Fase 9b) mengelola master dengan pencarian, tambah/ubah, nonaktifkan/aktifkan, hapus, unduh template, dan impor Excel/CSV. Form **Surat Tugas** memiliki bagian Tujuan (banyak baris, pilih master atau tulis sendiri) dan pilihan tujuan per pegawai. Form **SPPD** menampilkan nilai turunan bersifat read-only dengan tombol "Ubah di Surat Tugas", serta override opsional yang dapat dikembalikan ke nilai otomatis. Form **Laporan** menampilkan butir I–III dan V sebagai nilai turunan, dengan opsi "Ubah manual" / "Kembali ke Surat Tugas".
 
 ## 10. Struktur Folder
 
@@ -492,7 +512,17 @@ Semua endpoint selain `/login`, `/register`, `/register/status`, dan `/ping` tet
 - Relasi baru `sppd_pegawai` menyimpan semua pegawai dalam satu SPPD (`sppd_id`, `pegawai_id`, `urutan`);
   kolom `sppd.pegawai_id` tetap dipakai sebagai pegawai utama untuk kompatibilitas cetakan.
 - `sppd_pengikut` tetap dipakai untuk pengikut/keluarga, bukan untuk pegawai yang ditugaskan.
-- Nomor SPPD diberi akhiran `-1`, `-2`, ... bila satu surat tugas menghasilkan beberapa SPPD.
+- Aturan akhiran `-1`, `-2`, ... pada Nomor SPPD **dicabut** oleh Fase 9b (lihat 14.10).
+
+### 14.10 Sumber data tunggal Tempat Tujuan dan nilai turunan (Fase 9b)
+
+- Master `tujuan` adalah daftar tempat tujuan yang dipakai saat mengisi Surat Tugas. Master **bukan** sumber data tersimpan pada dokumen: Surat Tugas menyimpan snapshot di `surat_tugas_tujuan`; SPPD dan Laporan membaca snapshot itu.
+- Satu Surat Tugas dapat memiliki banyak tujuan. Setiap pegawai pada Surat Tugas ditautkan ke salah satu tujuan lewat `surat_tugas_tujuan_id` pada pivot (kolom lama `tempat_tujuan` tetap ada untuk kompatibilitas).
+- Tombol **Buat SPPD / Perbarui SPPD** membuat satu SPPD per tujuan yang memiliki pegawai, **menambah yang belum ada saja**, mengembalikan `409` bila tidak ada yang ditambahkan (kecuali `perbarui`), dan **tidak pernah menghapus** SPPD/Laporan milik pengguna. `perbarui` hanya menyegarkan nilai turunan/snapshot, bukan menghapus override.
+- Nilai turunan SPPD: **Nomor** = nomor Surat Tugas tanpa akhiran; **Lembar ke** = urutan tujuan; **Kode No** = Kode No manual Surat Tugas; tempat berangkat = nama sekolah; tanggal berangkat/kembali dan lama hari = rentang pelaksanaan; instansi beban = nama sekolah; mata anggaran = `BOSP`; alat angkut = `Sepeda Motor`.
+- Nilai turunan Laporan: butir I (Dasar Surat), II (Maksud dan Tujuan), III (Waktu Pelaksanaan), dan V (Daerah Tujuan) diambil dari Surat Tugas. Butir IV (Nama Petugas) memakai pegawai yang ditugaskan. Butir VI–X tetap narasi pengguna.
+- Nilai efektif = `override ?? turunan`, dihitung **hanya** oleh `SppdDataTurunan` / `LaporanDataTurunan`. Override disimpan di kolom lama yang sudah nullable; mengosongkan override mengembalikan nilai ke sumber Surat Tugas. `tampilkan_lembar_kode` default **aktif** pada pendaftaran/seed.
+- Migrasi bersifat aditif dan dapat diulang: `tujuan`, `surat_tugas_tujuan`, kolom nullable, serta `2026_11_28_000005_migrasi_data_fase_9b.php` (backfill sekali jalan, hanya mengosongkan override yang sama dengan turunan). Semua kolom/tabel lama dipertahankan supaya cadangan sebelum Fase 9b dapat dipulihkan lalu dimigrasi.
 
 ---
 
@@ -933,6 +963,38 @@ Data contoh: **12 pegawai**, **3 surat tugas**, **4 SPPD**, **2 laporan**.
 - Tag rilis `v1.0.0` dibuat pada commit serah terima.
 - Salinan repo untuk cadangan luar komputer disiapkan sebagai arsip; lokasi tujuan (flash disk/cloud)
   ditentukan pengguna.
+
+### Fase 9b — Master Tempat Tujuan & nilai turunan (30 November 2026) ✅
+
+Fase ini dikerjakan **di atas kode Fase 10** (bukan "sebelum Fase 10" seperti rencana awal); semua perubahan bersifat aditif dan kompatibel dengan cadangan lama. Tidak ada endpoint, tabel, atau kolom lama yang dihapus.
+
+**Bukti pengujian.** Istilah status seperti didefinisikan pada Fase 10.
+
+| No | Uji | Status | Bukti / alasan |
+|---|---|---|---|
+| F1 | Migrasi `000001`–`000005` pada database kosong | **LULUS** | `php artisan migrate --force`: kelima berkas `DONE` |
+| F2 | Migrasi di atas data nyata skema sebelum 9b | **LULUS** | Salinan skema dari `git HEAD` diisi 1 sekolah, 3 pegawai, 2 surat, 4 pivot, 4 SPPD, 2 laporan; setelah migrasi: 3 `surat_tugas_tujuan`, 4 pivot tertaut, 4 SPPD tertaut |
+| F3 | Nilai pengguna tidak hilang saat backfill | **LULUS** | Override sengaja berbeda (`OVERRIDE/SPPD/2026`, Lembar `9`) dan narasi laporan custom tetap ada; override yang sama dengan turunan dikosongkan |
+| F4 | Migrasi data dapat diulang | **LULUS** | `2026_11_28_000005_migrasi_data_fase_9b.php` dijalankan 3×: jumlah tujuan/pivot/SPPD/override tidak berubah |
+| F5 | Alur API 3 pegawai + 2 tujuan | **LULUS** | `Fase9bTest`: `buat-sppd` → 2 SPPD, nomor sama tanpa akhiran, Lembar `1`/`2`, pegawai `2`/`1`; pemanggilan ulang → `409` tanpa duplikat |
+| F6 | Perubahan Surat Tugas tercermin + override | **LULUS** | Nomor, tanggal, lama hari, pejabat, dan maksud mengikuti Surat Tugas; override manual menang, lalu dikembalikan ke nilai otomatis dengan `null` |
+| F7 | Laporan I–III/V turunan, VI–X narasi | **LULUS** | `dasar_surat`, `maksud_tujuan`, `waktu_pelaksanaan`, `daerah_tujuan` sesuai Surat Tugas; narasi tersimpan; override dapat dikembalikan |
+| F8 | Master tidak mengubah dokumen lama | **LULUS** | Ubah/hapus master `tujuan`: snapshot `surat_tugas_tujuan` tetap `CAMAT UJI` |
+| F9 | Nama master ganda & impor baris gagal | **LULUS** | Nama `kantor uji` ditolak `422`; impor CSV mencatat 1 valid, 1 gagal (baris 3), duplikat diperbarui |
+| F10 | Pratinjau cetak & `tampilkan_lembar_kode` | **LULUS** | Blade memakai nilai efektif; tidak ada butir "Berdasarkan Surat Tugas Nomor"; dengan pengaturan mati, Lembar ke/Kode No menjadi `........` |
+| F11 | Ekspor Word/PDF memakai layanan yang sama | **LULUS (kode)** / **BELUM DIUJI (visual)** | `EksporWord` dan Blade cetak memanggil layanan turunan; perbandingan visual hasil Word belum dilakukan |
+| F12 | Sintaks PHP, rute, dan build frontend | **LULUS** | `php -l` semua berkas diubah tanpa galat; 7 rute `/tujuan` termasuk `template`/`import`; `npm run build` sukses |
+| F13 | Seluruh uji otomatis | **LULUS** | `php artisan test`: 8 uji, 94 asersi, semuanya lulus |
+| F14 | Uji bawaan Laravel gagal (`/` → 302) | **GAGAL-DIPERBAIKI** | `ExampleTest` disesuaikan dengan keputusan Fase 10 (`/` → redirect `/app`); uji ulang lulus |
+| F15 | Restore cadangan sebelum 9b lalu migrasi di instalasi bersih | **BELUM DIUJI** | Diuji memakai salinan DB dengan skema lama dari `git HEAD`, bukan berkas `.zip` hasil instalasi |
+| F16 | Cetak ke printer F4 & akses LAN dua perangkat | **BELUM DIUJI** | Tidak ada printer F4/perangkat kedua pada lingkungan ini (sama seperti Fase 10) |
+
+**Catatan Fase 9b.**
+
+- Nomor SPPD tidak lagi memakai akhiran `-1`/`-2`; pembeda antar SPPD dalam satu Surat Tugas adalah **Lembar ke**. Aturan lama pada 14.9 dicabut dan digantikan 14.10.
+- `SppdDataTurunan` dan `LaporanDataTurunan` adalah satu-satunya tempat perhitungan nilai efektif. Blade, controller, resource, dan `EksporWord` hanya memanggil layanan.
+- Kolom turunan lama sengaja tetap ada dan dibuat nullable; kolom kosong berarti "ikut Surat Tugas". Tidak ada penghapusan tabel/kolom.
+- Perubahan `Footer.vue` ("By: OPS — Rejoso") sudah ada sebelum Fase 9b dan **tidak** diubah dalam fase ini.
 
 ---
 

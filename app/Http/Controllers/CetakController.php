@@ -18,7 +18,7 @@ class CetakController extends Controller
      */
     public function pratinjau(Request $request, SuratTugas $suratTugas): View
     {
-        $suratTugas->load(['pegawai', 'sppd.pengikut', 'sppd.pegawaiBersama', 'laporanPerjalanan']);
+        $suratTugas->load(['tujuanTugas', 'pegawai', 'sppd.pengikut', 'sppd.pegawaiBersama', 'sppd.tujuanTugas', 'laporanPerjalanan']);
         $sekolah = SekolahSetting::first() ?? new SekolahSetting();
 
         // Pilihan awal dokumen, mis. ?dokumen=sppd atau ?dokumen=laporan.

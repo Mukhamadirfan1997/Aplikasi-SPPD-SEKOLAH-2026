@@ -1,22 +1,26 @@
 {{--
     SPPD Halaman Depan (Bagian 8.2). Variabel: $sppd (+ pegawaiBersama, pengikut), $surat, $sekolah.
-    Kolektif: butir 2 memuat semua pegawai; butir 3 dirinci per pegawai (Bagian 14.9).
-    Lembar ke/Kode No selalu tersedia; bila pengaturan mati, dibiarkan titik-titik untuk diisi tangan.
+    Semua nilai turunan dihitung oleh App\Services\SppdDataTurunan (satu sumber).
+    Lembar ke/Kode No tampil bila pengaturan tampilkan_lembar_kode hidup.
 --}}
 @php
-    $daftarPegawai = $sppd->pegawaiBersama->isNotEmpty()
-        ? $sppd->pegawaiBersama
+    $t = $sppd->nilaiTurunan();
+    $daftarPegawai = $t['pegawai']->isNotEmpty()
+        ? $t['pegawai']
         : collect(array_filter([$sppd->pegawai]));
     $kolektif = $daftarPegawai->count() > 1;
-    $tembusanSppd = $sppd->tembusan_sppd ?: $sekolah->tembusan_default;
+    $tembusanSppd = $t['tembusan_sppd'];
+    $nomorSppd = $t['nomor_sppd'] ?: '....................';
+    $lembar = $sekolah->tampilkan_lembar_kode && filled($t['lembar_ke']) ? $t['lembar_ke'] : '........';
+    $kode = $sekolah->tampilkan_lembar_kode && filled($sppd->kode_no) ? $sppd->kode_no : '........';
 @endphp
 <div class="halaman">
     @include('cetak.partials.kop', ['sekolah' => $sekolah])
 
     <div class="blok-kanan-atas">
-        <div>Lembar ke : {{ $sekolah->tampilkan_lembar_kode && $sppd->lembar_ke ? $sppd->lembar_ke : '........' }}</div>
-        <div>Kode No &nbsp;&nbsp;: {{ $sekolah->tampilkan_lembar_kode && $sppd->kode_no ? $sppd->kode_no : '........' }}</div>
-        <div>Nomor &nbsp;&nbsp;&nbsp;&nbsp;: {{ $sppd->nomor_sppd }}</div>
+        <div>Lembar ke : {{ $lembar }}</div>
+        <div>Kode No &nbsp;&nbsp;: {{ $kode }}</div>
+        <div>Nomor &nbsp;&nbsp;&nbsp;&nbsp;: {{ $nomorSppd }}</div>
     </div>
 
     <div class="judul-sppd">SURAT PERINTAH PERJALANAN DINAS</div>
@@ -67,12 +71,12 @@
         <tr>
             <td class="sppd-nomor">4</td>
             <td class="sppd-label">Maksud perjalanan</td>
-            <td>{{ $surat->maksud }}</td>
+            <td>{{ $t['maksud'] }}</td>
         </tr>
         <tr>
             <td class="sppd-nomor">5</td>
             <td class="sppd-label">Alat angkutan yang dipergunakan</td>
-            <td>{{ $sppd->alat_angkut }}</td>
+            <td>{{ $sppd->alat_angkut ?: '-' }}</td>
         </tr>
         <tr>
             <td class="sppd-nomor">6</td>
@@ -81,8 +85,8 @@
                 b. Tempat tujuan
             </td>
             <td>
-                <div>a. {{ $sppd->tempat_berangkat }}</div>
-                <div>b. {{ $sppd->tempat_tujuan }}</div>
+                <div>a. {{ $t['tempat_berangkat'] }}</div>
+                <div>b. {{ $t['tempat_tujuan'] }}</div>
             </td>
         </tr>
         <tr>
@@ -93,9 +97,9 @@
                 c. Tanggal harus kembali
             </td>
             <td>
-                <div>a. {{ \App\Support\Terbilang::lamaPerjalanan((int) $sppd->lama_perjalanan_hari) }}</div>
-                <div>b. {{ \App\Support\Terbilang::tanggal($sppd->tanggal_berangkat) }}</div>
-                <div>c. {{ \App\Support\Terbilang::tanggal($sppd->tanggal_kembali) }}</div>
+                <div>a. {{ $t['lama_perjalanan_teks'] }}</div>
+                <div>b. {{ \App\Support\Terbilang::tanggal($t['tanggal_berangkat']) }}</div>
+                <div>c. {{ \App\Support\Terbilang::tanggal($t['tanggal_kembali']) }}</div>
             </td>
         </tr>
         <tr>
@@ -165,8 +169,8 @@
                 @endif
             </td>
             <td>
-                <div>Dikeluarkan di {{ $sppd->tempat_dikeluarkan }}</div>
-                <div>Pada tanggal {{ \App\Support\Terbilang::tanggal($sppd->tanggal_dikeluarkan) }}</div>
+                <div>Dikeluarkan di {{ $t['tempat_dikeluarkan'] }}</div>
+                <div>Pada tanggal {{ \App\Support\Terbilang::tanggal($t['tanggal_dikeluarkan']) }}</div>
                 @include('cetak.partials.ttd-kepala', [
                     'sekolah' => $sekolah,
                     'tanggal' => '',

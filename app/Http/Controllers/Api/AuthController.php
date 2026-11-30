@@ -57,6 +57,9 @@ class AuthController extends Controller
             'teks_perhatian_sppd',
         ]);
 
+        // Lembar ke/Kode No kini default hidup (Fase 9b).
+        $dataSekolah['tampilkan_lembar_kode'] = true;
+
         $user = DB::transaction(function () use ($request, $dataSekolah): User {
             $user = User::create($request->only(['nama', 'username', 'password']));
 

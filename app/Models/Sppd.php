@@ -23,6 +23,7 @@ class Sppd extends Model
      */
     protected $fillable = [
         'surat_tugas_id',
+        'surat_tugas_tujuan_id',
         'pegawai_id',
         'nomor_sppd',
         'lembar_ke',
@@ -62,6 +63,24 @@ class Sppd extends Model
     public function suratTugas(): BelongsTo
     {
         return $this->belongsTo(SuratTugas::class);
+    }
+
+    /**
+     * Tujuan surat tugas yang menjadi dasar SPPD ini (Fase 9b).
+     */
+    public function tujuanTugas(): BelongsTo
+    {
+        return $this->belongsTo(SuratTugasTujuan::class, 'surat_tugas_tujuan_id');
+    }
+
+    /**
+     * Nilai efektif (override ?? turunan Surat Tugas) dari service terpusat.
+     *
+     * @return array<string, mixed>
+     */
+    public function nilaiTurunan(): array
+    {
+        return app(\App\Services\SppdDataTurunan::class)->nilai($this);
     }
 
     /**

@@ -12,6 +12,9 @@ use App\Models\LaporanPerjalanan;
 use App\Models\SekolahSetting;
 use App\Models\Sppd;
 use App\Models\SuratTugas;
+use App\Models\SuratTugasTujuan;
+use App\Models\Tujuan;
+use App\Services\LaporanDataTurunan;
 use App\Support\Terbilang;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +37,7 @@ class SuratTugasController extends Controller
                 $query->where('nomor_surat_tugas', 'like', '%'.$cari.'%')
                     ->orWhere('maksud', 'like', '%'.$cari.'%');
             })
-            ->withCount(['pegawai', 'sppd', 'laporanPerjalanan'])
+            ->withCount(['pegawai', 'sppd', 'laporanPerjalanan', 'tujuanTugas'])
             ->latest('tanggal_surat')
             ->paginate(15);
 
@@ -42,22 +45,30 @@ class SuratTugasController extends Controller
     }
 
     /**
-     * Detail surat tugas beserta pegawai, SPPD, dan laporannya.
+     * Detail surat tugas beserta tujuan, pegawai, SPPD, dan laporannya.
      */
     public function show(SuratTugas $suratTugas): JsonResponse
     {
-        $suratTugas->load(['pegawai', 'sppd.pengikut', 'sppd.pegawaiBersama', 'laporanPerjalanan']);
+        $suratTugas->load([
+            'tujuanTugas',
+            'pegawai',
+            'sppd.pengikut',
+            'sppd.pegawaiBersama',
+            'sppd.tujuanTugas',
+            'laporanPerjalanan',
+        ]);
 
         return (new SuratTugasResource($suratTugas))->response();
     }
 
     /**
-     * Buat surat tugas baru beserta daftar pegawai dan tugas masing-masing.
+     * Buat surat tugas baru beserta daftar tujuan dan pegawainya.
      */
     public function store(SuratTugasRequest $request): JsonResponse
     {
         $data = $request->validated();
         $pegawaiData = Arr::pull($data, 'pegawai');
+        $tujuanData = Arr::pull($data, 'tujuan', []);
         Arr::forget($data, 'kembalikan_ke_draf');
         $data['status'] ??= 'draf';
 
@@ -65,14 +76,18 @@ class SuratTugasController extends Controller
             $data['hari'] = Terbilang::rentangHari($data['tanggal_pelaksanaan'], $data['tanggal_selesai'] ?? null);
         }
 
-        $suratTugas = DB::transaction(function () use ($data, $pegawaiData): SuratTugas {
+        // Kolom lama tetap diisi dari tujuan pertama agar data lama tetap terbaca.
+        $data['tempat'] = trim((string) ($data['tempat'] ?? '')) ?: ($tujuanData[0]['nama_tempat'] ?? '');
+
+        $suratTugas = DB::transaction(function () use ($data, $pegawaiData, $tujuanData): SuratTugas {
             $suratTugas = SuratTugas::create($data);
-            $this->syncPegawai($suratTugas, $pegawaiData);
+            $petaTujuan = $this->syncTujuan($suratTugas, $tujuanData);
+            $this->syncPegawai($suratTugas, $pegawaiData, $petaTujuan);
 
             return $suratTugas;
         });
 
-        $suratTugas->load('pegawai');
+        $suratTugas->load(['tujuanTugas', 'pegawai']);
 
         return (new SuratTugasResource($suratTugas))
             ->response()
@@ -93,6 +108,7 @@ class SuratTugasController extends Controller
 
         $data = $request->validated();
         $pegawaiData = Arr::pull($data, 'pegawai');
+        $tujuanData = Arr::pull($data, 'tujuan', []);
         $kembalikan = $request->boolean('kembalikan_ke_draf');
         Arr::forget($data, 'kembalikan_ke_draf');
 
@@ -105,18 +121,49 @@ class SuratTugasController extends Controller
             $data['hari'] = Terbilang::rentangHari($data['tanggal_pelaksanaan'], $tanggalSelesai);
         }
 
+        $data['tempat'] = trim((string) ($data['tempat'] ?? '')) ?: ($tujuanData[0]['nama_tempat'] ?? $suratTugas->tempat);
+
         if ($kembalikan) {
             $data['status'] = 'draf';
         }
 
-        DB::transaction(function () use ($suratTugas, $data, $pegawaiData): void {
+        $info = DB::transaction(function () use ($suratTugas, $data, $pegawaiData, $tujuanData): array {
             $suratTugas->update($data);
-            $this->syncPegawai($suratTugas, $pegawaiData);
+            $petaTujuan = $this->syncTujuan($suratTugas, $tujuanData);
+            $this->syncPegawai($suratTugas, $pegawaiData, $petaTujuan);
+
+            // SPPD yang kehilangan seluruh pegawai diusulkan untuk dihapus (tidak dihapus otomatis).
+            $suratTugas->load('tujuanTugas');
+            $tanpaPegawai = [];
+            foreach ($suratTugas->sppd()->get() as $sppd) {
+                if (app(\App\Services\SppdDataTurunan::class)->nilai($sppd)['pegawai']->isEmpty()) {
+                    $tanpaPegawai[] = [
+                        'id' => $sppd->id,
+                        'nomor_sppd' => $sppd->nomor_sppd,
+                    ];
+                }
+            }
+
+            return ['sppd_tanpa_pegawai' => $tanpaPegawai];
         });
 
-        $suratTugas->load('pegawai');
+        $suratTugas->load(['tujuanTugas', 'pegawai']);
 
-        return (new SuratTugasResource($suratTugas))->response();
+        $respon = (new SuratTugasResource($suratTugas))->response();
+        $isi = $respon->getData(true);
+        $isi['info'] = $info;
+
+        // SPPD dan Laporan membaca Surat Tugas saat tampil, jadi perubahan
+        // otomatis terbawa. Beri peringatan bila dok tersebut sudah ada.
+        if ($suratTugas->sppd()->exists() || $suratTugas->laporanPerjalanan()->exists()) {
+            $isi['peringatan'][] = 'SPPD/Laporan ikut berubah.';
+        }
+
+        if ($info['sppd_tanpa_pegawai'] !== []) {
+            $isi['peringatan'][] = 'Ada SPPD yang tidak lagi memiliki pegawai. Silakan periksa dan hapus bila tidak diperlukan.';
+        }
+
+        return $respon->setData($isi);
     }
 
     /**
@@ -130,7 +177,11 @@ class SuratTugasController extends Controller
     }
 
     /**
-     * Buat SPPD kolektif per kelompok tujuan yang sama (1 pegawai per SPPD jika tujuan berbeda).
+     * Buat satu SPPD per tujuan yang memiliki pegawai (Fase 9b).
+     *
+     * Bila SPPD sudah ada, tombol ini hanya menambah SPPD yang belum ada dan
+     * tidak menghapus data pengguna. Nomor/Lembar/tanggal sengaja dibiarkan
+     * kosong agar mengikuti Surat Tugas (override opsional).
      */
     public function buatSppd(Request $request, SuratTugas $suratTugas): JsonResponse
     {
@@ -145,32 +196,32 @@ class SuratTugasController extends Controller
             ], 422);
         }
 
-        $suratTugas->load('pegawai');
-        $pegawai = $suratTugas->pegawai;
+        $suratTugas->load(['tujuanTugas', 'pegawai']);
 
-        if ($pegawai->isEmpty()) {
+        if ($suratTugas->tujuanTugas->isEmpty()) {
+            return response()->json([
+                'pesan' => 'Surat tugas belum memiliki tujuan, sehingga SPPD tidak dapat dibuat.',
+                'kesalahan' => [],
+            ], 422);
+        }
+
+        $pegawaiPerTujuan = $this->pegawaiPerTujuan($suratTugas);
+
+        if ($pegawaiPerTujuan->isEmpty()) {
             return response()->json([
                 'pesan' => 'Surat tugas belum memiliki pegawai, sehingga SPPD tidak dapat dibuat.',
                 'kesalahan' => [],
             ], 422);
         }
 
-        /*
-         * Kolektif hanya untuk pegawai dengan tempat/tujuan yang sama.
-         * Kosong pada pivot berarti memakai tempat umum surat tugas (misalnya undangan rapat yang sama).
-         */
-        $berkelompok = $pegawai->map(function ($pegawai) use ($suratTugas): array {
-            $tujuan = trim((string) ($pegawai->pivot->tempat_tujuan ?: $suratTugas->tempat));
-
-            return [
-                'pegawai' => $pegawai,
-                'tujuan' => $tujuan !== '' ? $tujuan : 'Tempat belum diisi',
-            ];
-        })->groupBy('tujuan');
-
         $sudahAda = Sppd::where('surat_tugas_id', $suratTugas->id)->count();
+        $akanDibuat = $pegawaiPerTujuan->filter(function ($anggota, $idTujuan) use ($suratTugas): bool {
+            return ! Sppd::where('surat_tugas_id', $suratTugas->id)
+                ->where('surat_tugas_tujuan_id', $idTujuan)
+                ->exists();
+        });
 
-        if ($sudahAda > 0 && ! $request->boolean('perbarui')) {
+        if ($sudahAda > 0 && $akanDibuat->isEmpty() && ! $request->boolean('perbarui')) {
             return response()->json([
                 'pesan' => 'SPPD untuk surat tugas ini sudah ada. Gunakan tombol Perbarui untuk menyegarkan data.',
                 'kesalahan' => [],
@@ -178,86 +229,80 @@ class SuratTugasController extends Controller
             ], 409);
         }
 
+        $sekolah = SekolahSetting::first();
         $dibuat = 0;
         $diperbarui = 0;
-        $daftarTujuan = [];
-        $totalGrup = $berkelompok->count();
 
-        DB::transaction(function () use ($suratTugas, $berkelompok, $totalGrup, &$dibuat, &$diperbarui, &$daftarTujuan): void {
-            $grupKe = 0;
-
-            foreach ($berkelompok as $tujuan => $anggota) {
-                $grupKe++;
-                $daftarTujuan[] = $tujuan;
-
+        DB::transaction(function () use ($suratTugas, $pegawaiPerTujuan, $sekolah, &$dibuat, &$diperbarui): void {
+            foreach ($pegawaiPerTujuan as $idTujuan => $anggota) {
+                $tujuan = $suratTugas->tujuanTugas->firstWhere('id', (int) $idTujuan);
                 $sppd = Sppd::firstOrNew([
                     'surat_tugas_id' => $suratTugas->id,
-                    'tempat_tujuan' => $tujuan,
+                    'surat_tugas_tujuan_id' => $idTujuan,
                 ]);
 
-                if (! $sppd->exists) {
-                    $sppd->nomor_sppd = $totalGrup > 1
-                        ? $suratTugas->nomor_surat_tugas.'-'.$grupKe
-                        : $suratTugas->nomor_surat_tugas;
-                    $dibuat++;
-                } else {
+                if ($sppd->exists) {
                     $diperbarui++;
+
+                    // Segarkan snapshot tempat tujuan tanpa mengubah override pengguna.
+                    $sppd->tempat_tujuan = $tujuan?->nama_tempat ?: $sppd->tempat_tujuan;
+                    $sppd->save();
+
+                    continue;
                 }
 
-                $tanggalKembali = $suratTugas->tanggal_selesai ?? $suratTugas->tanggal_pelaksanaan;
-
+                $dibuat++;
                 $sppd->fill([
-                    'pegawai_id' => $anggota->first()['pegawai']->id,
-                    'tempat_berangkat' => $sppd->tempat_berangkat ?: SekolahSetting::first()?->nama_sekolah,
-                    'tempat_tujuan' => $tujuan,
-                    'tanggal_berangkat' => $suratTugas->tanggal_pelaksanaan,
-                    'tanggal_kembali' => $tanggalKembali,
-                    'lama_perjalanan_hari' => Terbilang::lamaHari($suratTugas->tanggal_pelaksanaan, $tanggalKembali),
-                    'alat_angkut' => $sppd->alat_angkut ?: 'Sepeda Motor',
-                    'instansi_beban' => $sppd->instansi_beban ?: SekolahSetting::first()?->nama_sekolah,
-                    'mata_anggaran' => $sppd->mata_anggaran ?: 'BOSP',
-                    'tempat_dikeluarkan' => $sppd->tempat_dikeluarkan ?: SekolahSetting::first()?->tempat_dikeluarkan,
-                    'tanggal_dikeluarkan' => $sppd->tanggal_dikeluarkan ?: $suratTugas->tanggal_surat,
+                    'pegawai_id' => $anggota->first()->id,
+                    'nomor_sppd' => null,
+                    'lembar_ke' => null,
+                    'tempat_tujuan' => $tujuan?->nama_tempat ?? '',
+                    'tanggal_berangkat' => null,
+                    'tanggal_kembali' => null,
+                    'lama_perjalanan_hari' => 1,
+                    'tempat_berangkat' => null,
+                    'alat_angkut' => 'Sepeda Motor',
+                    'instansi_beban' => $sppd->instansi_beban ?: ($sekolah?->nama_sekolah),
+                    'mata_anggaran' => 'BOSP',
+                    'tempat_dikeluarkan' => null,
+                    'tanggal_dikeluarkan' => null,
                 ]);
                 $sppd->save();
-
-                $sppd->pegawaiBersama()->sync(
-                    $anggota->values()->mapWithKeys(fn ($item, $indeks) => [
-                        $item['pegawai']->id => ['urutan' => $indeks + 1],
-                    ])->all()
-                );
             }
-
-            // Tujuan lama yang sudah tidak dipakai dihapus saat data disegarkan.
-            Sppd::where('surat_tugas_id', $suratTugas->id)
-                ->whereNotIn('tempat_tujuan', $daftarTujuan)
-                ->delete();
         });
 
+        $suratTugas->load('sppd');
+        $tanpaPegawai = $suratTugas->sppd->filter(
+            fn (Sppd $sppd) => app(\App\Services\SppdDataTurunan::class)->nilai($sppd)['pegawai']->isEmpty()
+        )->map(fn (Sppd $sppd) => ['id' => $sppd->id, 'nomor_sppd' => $sppd->nomor_sppd])->values();
+
         return response()->json([
-            'pesan' => $totalGrup > 1
-                ? 'SPPD dibuat terpisah per tempat/tujuan yang berbeda.'
+            'pesan' => $pegawaiPerTujuan->count() > 1
+                ? 'SPPD dibuat sesuai jumlah tujuan yang memiliki pegawai.'
                 : 'SPPD kolektif berhasil dibuat.',
             'data' => [
                 'dibuat' => $dibuat,
                 'diperbarui' => $diperbarui,
-                'jumlah_pegawai' => $pegawai->count(),
-                'jumlah_sppd' => $totalGrup,
+                'jumlah_pegawai' => $suratTugas->pegawai->count(),
+                'jumlah_sppd' => $pegawaiPerTujuan->count(),
+                'sppd_tanpa_pegawai' => $tanpaPegawai,
             ],
         ]);
     }
 
     /**
-     * Ambil laporan perjalanan milik surat tugas.
+     * Ambil laporan perjalanan milik surat tugas beserta nilai turunannya.
      */
     public function laporan(SuratTugas $suratTugas): JsonResponse
     {
+        $suratTugas->load(['pegawai', 'tujuanTugas']);
         $laporan = $suratTugas->laporanPerjalanan;
 
         if (! $laporan) {
             return response()->json([
                 'pesan' => 'Laporan untuk surat tugas ini belum dibuat.',
                 'data' => null,
+                'turunan' => app(LaporanDataTurunan::class)->nilai($suratTugas, null),
             ]);
         }
 
@@ -266,13 +311,20 @@ class SuratTugasController extends Controller
 
     /**
      * Simpan/perbarui laporan perjalanan (satu per surat tugas).
+     * Nilai yang sama dengan turunan disimpan NULL agar tidak menjadi salinan basi.
      */
     public function simpanLaporan(LaporanRequest $request, SuratTugas $suratTugas): JsonResponse
     {
         $data = $request->validated();
+        $suratTugas->load(['pegawai', 'tujuanTugas']);
 
-        if (empty($data['dasar_surat'])) {
-            $data['dasar_surat'] = 'Surat Tugas Kepala '.SekolahSetting::first()?->nama_sekolah;
+        $turunan = app(LaporanDataTurunan::class)->nilai($suratTugas, null)['turunan'];
+
+        foreach (['dasar_surat', 'maksud_tujuan', 'waktu_pelaksanaan', 'daerah_tujuan'] as $kolom) {
+            $nilai = $data[$kolom] ?? null;
+            if (filled($nilai) && trim((string) $nilai) === trim((string) ($turunan[$kolom] ?? ''))) {
+                $data[$kolom] = null;
+            }
         }
 
         $laporan = LaporanPerjalanan::updateOrCreate(
@@ -305,7 +357,14 @@ class SuratTugasController extends Controller
             ], 422);
         }
 
-        $suratTugas->load(['pegawai', 'sppd.pengikut', 'sppd.pegawaiBersama', 'laporanPerjalanan']);
+        $suratTugas->load([
+            'tujuanTugas',
+            'pegawai',
+            'sppd.pengikut',
+            'sppd.pegawaiBersama',
+            'sppd.tujuanTugas',
+            'laporanPerjalanan',
+        ]);
         $sekolah = SekolahSetting::first() ?? new SekolahSetting();
 
         // Pilihan dokumen awal untuk pratinjau, mis. ?dokumen=sppd atau ?dokumen=laporan.
@@ -335,20 +394,178 @@ class SuratTugasController extends Controller
     }
 
     /**
-     * Samakan urutan pegawai pada pivot surat tugas.
+     * Samakan daftar tujuan surat tugas dengan isian form.
+     *
+     * @param array<int, array<string, mixed>> $daftar
+     * @return array<int, array{id: int, nama: string}>
      */
-    private function syncPegawai(SuratTugas $suratTugas, array $pegawaiData): void
+    private function syncTujuan(SuratTugas $suratTugas, array $daftar): array
     {
+        $idLama = $suratTugas->tujuanTugas()->pluck('id')->all();
+        $dipakai = [];
+        $peta = [];
+
+        foreach (array_values($daftar) as $indeks => $item) {
+            $nama = trim((string) ($item['nama_tempat'] ?? ''));
+            $tujuanId = ! empty($item['tujuan_id']) ? (int) $item['tujuan_id'] : null;
+
+            if ($tujuanId !== null && ! Tujuan::whereKey($tujuanId)->exists()) {
+                $tujuanId = null;
+            }
+
+            // Ketik bebas + centang "Simpan ke daftar Tempat Tujuan".
+            if (! empty($item['simpan_ke_master'])) {
+                $master = $tujuanId ? Tujuan::find($tujuanId) : Tujuan::cariNama($nama);
+
+                if (! $master) {
+                    $master = Tujuan::create([
+                        'nama_tempat' => $nama,
+                        'alamat' => null,
+                        'pejabat_nama' => $this->teksNullable($item['pejabat_nama'] ?? null),
+                        'pejabat_nip' => $this->teksNullable($item['pejabat_nip'] ?? null),
+                        'pejabat_jabatan' => $this->teksNullable($item['pejabat_jabatan'] ?? null) ?: 'Kepala Sekolah',
+                        'aktif' => true,
+                    ]);
+                }
+
+                $tujuanId = $master->id;
+            }
+
+            $payload = [
+                'urutan' => $indeks + 1,
+                'tujuan_id' => $tujuanId,
+                'nama_tempat' => $nama,
+                'pejabat_nama' => $this->teksNullable($item['pejabat_nama'] ?? null),
+                'pejabat_nip' => $this->teksNullable($item['pejabat_nip'] ?? null),
+                'pejabat_jabatan' => $this->teksNullable($item['pejabat_jabatan'] ?? null),
+            ];
+
+            // Bila hanya memilih master tanpa mengubah snapshot, ambil data master.
+            if ($tujuanId && $payload['pejabat_nama'] === null && $payload['pejabat_nip'] === null) {
+                $master = Tujuan::find($tujuanId);
+                if ($master) {
+                    $payload['pejabat_nama'] = $master->pejabat_nama;
+                    $payload['pejabat_nip'] = $master->pejabat_nip;
+                    $payload['pejabat_jabatan'] = $master->pejabat_jabatan;
+                }
+            }
+
+            $baris = null;
+            if (! empty($item['id'])) {
+                $baris = SuratTugasTujuan::query()
+                    ->where('surat_tugas_id', $suratTugas->id)
+                    ->whereKey($item['id'])
+                    ->first();
+            }
+
+            if ($baris) {
+                $baris->update($payload);
+            } else {
+                $baris = $suratTugas->tujuanTugas()->create($payload);
+            }
+
+            $dipakai[] = $baris->id;
+            $peta[$indeks] = ['id' => $baris->id, 'nama' => $baris->nama_tempat];
+        }
+
+        // Tujuan yang dihapus: lepaskan tautan SPPD/pivot tanpa menghapus data pengguna.
+        $hapus = array_values(array_diff($idLama, $dipakai));
+        if ($hapus !== []) {
+            DB::table('surat_tugas_pegawai')->whereIn('surat_tugas_tujuan_id', $hapus)->update(['surat_tugas_tujuan_id' => null]);
+            DB::table('sppd')->whereIn('surat_tugas_tujuan_id', $hapus)->update(['surat_tugas_tujuan_id' => null]);
+            SuratTugasTujuan::whereIn('id', $hapus)->delete();
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Samakan urutan pegawai pada pivot surat tugas beserta tujuan per pegawai.
+     *
+     * @param array<int, array<string, mixed>> $pegawaiData
+     * @param array<int, array{id: int, nama: string}> $petaTujuan
+     */
+    private function syncPegawai(SuratTugas $suratTugas, array $pegawaiData, array $petaTujuan): void
+    {
+        $idSah = array_map(fn ($item) => (int) $item['id'], $petaTujuan);
+        $namaPerId = [];
+        foreach ($petaTujuan as $item) {
+            $namaPerId[(int) $item['id']] = $item['nama'];
+        }
+
         $pivot = [];
 
         foreach (array_values($pegawaiData) as $indeks => $item) {
+            $tujuanId = ! empty($item['surat_tugas_tujuan_id']) ? (int) $item['surat_tugas_tujuan_id'] : null;
+
+            // Untuk surat baru, frontend dapat mengirim posisi tujuan (1-based).
+            if ($tujuanId === null && ! empty($item['tujuan_urutan'])) {
+                $tujuanId = $petaTujuan[((int) $item['tujuan_urutan']) - 1]['id'] ?? null;
+            }
+
+            if ($tujuanId !== null && ! in_array($tujuanId, $idSah, true)) {
+                $tujuanId = null;
+            }
+
+            if ($tujuanId === null && ! empty($item['tujuan_urutan'])) {
+                $tujuanId = $petaTujuan[((int) $item['tujuan_urutan']) - 1]['id'] ?? null;
+            }
+
             $pivot[$item['id']] = [
                 'tugas' => $item['tugas'] ?? null,
-                'tempat_tujuan' => $item['tempat_tujuan'] ?? null,
+                // Kolom lama diisi snapshot nama agar data lama tetap terbaca.
+                'tempat_tujuan' => $tujuanId ? ($namaPerId[$tujuanId] ?? null) : ($item['tempat_tujuan'] ?? null),
                 'urutan' => $indeks + 1,
+                'surat_tugas_tujuan_id' => $tujuanId,
             ];
         }
 
         $suratTugas->pegawai()->sync($pivot);
+    }
+
+    /**
+     * Kelompokkan pegawai per tujuan surat tugas.
+     *
+     * Pivot tanpa tujuan dianggap tujuan pertama (utama).
+     *
+     * @return \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, \App\Models\Pegawai>>
+     */
+    private function pegawaiPerTujuan(SuratTugas $suratTugas)
+    {
+        $tujuan = $suratTugas->tujuanTugas->sortBy('urutan')->values();
+        $utama = $tujuan->first();
+        $hasil = collect();
+
+        foreach ($tujuan as $baris) {
+            $anggota = $suratTugas->pegawai->filter(function ($pegawai) use ($baris, $utama): bool {
+                $idPivot = $pegawai->pivot->surat_tugas_tujuan_id ?? null;
+
+                if ($idPivot === null) {
+                    return (int) $baris->id === (int) $utama?->id;
+                }
+
+                return (int) $idPivot === (int) $baris->id;
+            })->values();
+
+            if ($anggota->isNotEmpty()) {
+                $hasil->put($baris->id, $anggota);
+            }
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Ubah teks kosong menjadi null.
+     */
+    private function teksNullable(mixed $nilai): ?string
+    {
+        if ($nilai === null) {
+            return null;
+        }
+
+        $teks = trim((string) $nilai);
+
+        return $teks === '' ? null : $teks;
     }
 }

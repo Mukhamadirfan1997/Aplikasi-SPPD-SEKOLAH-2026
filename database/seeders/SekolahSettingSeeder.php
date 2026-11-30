@@ -26,7 +26,7 @@ class SekolahSettingSeeder extends Seeder
                 'tempat_dikeluarkan' => 'Rejoso',
                 'tampilkan_stempel' => false,
                 'tampilkan_paraf' => false,
-                'tampilkan_lembar_kode' => false,
+                'tampilkan_lembar_kode' => true,
                 'kepala_sekolah_nama' => 'H. M. SAMSUDI, S.Pd., M.M.',
                 'kepala_sekolah_nip' => '196512311992031007',
                 'bendahara_nama' => null,

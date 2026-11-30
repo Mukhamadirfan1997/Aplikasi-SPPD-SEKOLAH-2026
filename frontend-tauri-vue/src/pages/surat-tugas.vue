@@ -1,14 +1,17 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import DialogEkspor from '@/components/DialogEkspor.vue'
 import PilihPegawaiTugas from '@/components/PilihPegawaiTugas.vue'
 import http from '@/services/api'
 import { bukaUrl } from '@/utils/tauri'
 
 const hariIni = new Date().toISOString().slice(0, 10)
+const route = useRoute()
 
 const daftar = ref([])
 const daftarPegawai = ref([])
+const daftarTujuan = ref([])
 const meta = reactive({ current_page: 1, last_page: 1, total: 0 })
 const cari = ref('')
 const halaman = ref(1)
@@ -36,13 +39,11 @@ const form = reactive({
   tanggal_pelaksanaan: hariIni,
   tanggal_selesai: '',
   jam: '',
-  tempat: '',
   tembusan: '',
-  pejabat_tujuan_nama: '',
-  pejabat_tujuan_nip: '',
   status: 'draf',
 })
 
+const tujuanForm = ref([])
 const pegawaiDipilih = ref([])
 
 const pilihanStatus = [
@@ -115,16 +116,92 @@ async function muatPegawai() {
   }
 }
 
+async function muatTujuan() {
+  try {
+    const respon = await http.get('/tujuan', { params: { page: 1 } })
+    const semua = [...respon.data.data]
+    for (let halamanBerikut = 2; halamanBerikut <= respon.data.meta.last_page; halamanBerikut++) {
+      const lanjutan = await http.get('/tujuan', { params: { page: halamanBerikut } })
+      semua.push(...lanjutan.data.data)
+    }
+    daftarTujuan.value = semua
+  } catch (gagal) {
+    pesanError.value = gagal.pesan || 'Gagal memuat daftar tempat tujuan.'
+  }
+}
+
+function tujuanKosong() {
+  return {
+    id: null,
+    tujuan_id: null,
+    nama_tempat: '',
+    pejabat_nama: '',
+    pejabat_nip: '',
+    pejabat_jabatan: 'Kepala Sekolah',
+    simpan_ke_master: false,
+  }
+}
+
+function cariMasterTujuan(nama) {
+  const kunci = String(nama || '').trim().toLowerCase()
+  if (!kunci) return null
+  return daftarTujuan.value.find(item => String(item.nama_tempat || '').trim().toLowerCase() === kunci) || null
+}
+
+function pilihMasterTujuan(baris, nama) {
+  const master = cariMasterTujuan(nama)
+  baris.tujuan_id = master?.id ?? null
+  if (master) {
+    baris.pejabat_nama = master.pejabat_nama || ''
+    baris.pejabat_nip = master.pejabat_nip || ''
+    baris.pejabat_jabatan = master.pejabat_jabatan || 'Kepala Sekolah'
+  }
+}
+
+function tambahTujuan() {
+  tujuanForm.value.push(tujuanKosong())
+}
+
+function hapusTujuan(indeks) {
+  tujuanForm.value.splice(indeks, 1)
+  if (!tujuanForm.value.length) tambahTujuan()
+}
+
+function pindahTujuan(indeks, arah) {
+  const baru = indeks + arah
+  if (baru < 0 || baru >= tujuanForm.value.length) return
+  const salinan = [...tujuanForm.value]
+  const sementara = salinan[indeks]
+  salinan[indeks] = salinan[baru]
+  salinan[baru] = sementara
+  tujuanForm.value = salinan
+}
+
 function isiForm(data) {
   Object.keys(form).forEach((kunci) => {
     form[kunci] = data?.[kunci] ?? (['tanggal_surat', 'tanggal_pelaksanaan'].includes(kunci) ? hariIni : '')
   })
   form.status = data?.status || 'draf'
-  pegawaiDipilih.value = (data?.pegawai || []).map(pegawai => ({
-    id: pegawai.id,
-    tugas: pegawai.tugas || pegawai.jabatan || '',
-    tempat_tujuan: pegawai.tempat_tujuan || '',
+  tujuanForm.value = (data?.tujuan || []).map(item => ({
+    id: item.id,
+    tujuan_id: item.tujuan_id,
+    nama_tempat: item.nama_tempat || '',
+    pejabat_nama: item.pejabat_nama || '',
+    pejabat_nip: item.pejabat_nip || '',
+    pejabat_jabatan: item.pejabat_jabatan || 'Kepala Sekolah',
+    simpan_ke_master: false,
   }))
+  if (!tujuanForm.value.length) tambahTujuan()
+
+  pegawaiDipilih.value = (data?.pegawai || []).map(pegawai => {
+    const indeks = tujuanForm.value.findIndex(t => t.id && Number(t.id) === Number(pegawai.surat_tugas_tujuan_id))
+    return {
+      id: pegawai.id,
+      tugas: pegawai.tugas || pegawai.jabatan || '',
+      tujuan_urutan: indeks >= 0 ? indeks + 1 : null,
+      surat_tugas_tujuan_id: pegawai.surat_tugas_tujuan_id || null,
+    }
+  })
 }
 
 function buatBaru() {
@@ -158,11 +235,27 @@ async function simpan() {
 
   const data = {
     ...form,
-    pegawai: pegawaiDipilih.value.map(item => ({
+    tujuan: tujuanForm.value.map((item, indeks) => ({
       id: item.id,
-      tugas: item.tugas || '',
-      tempat_tujuan: item.tempat_tujuan || '',
+      tujuan_id: item.tujuan_id,
+      nama_tempat: item.nama_tempat,
+      pejabat_nama: item.pejabat_nama || '',
+      pejabat_nip: item.pejabat_nip || '',
+      pejabat_jabatan: item.pejabat_jabatan || '',
+      simpan_ke_master: Boolean(item.simpan_ke_master),
+      urutan: indeks + 1,
     })),
+    pegawai: pegawaiDipilih.value.map(item => {
+      const indeks = tujuanForm.value.findIndex(
+        t => t.id && Number(t.id) === Number(item.surat_tugas_tujuan_id),
+      )
+      return {
+        id: item.id,
+        tugas: item.tugas || '',
+        surat_tugas_tujuan_id: item.surat_tugas_tujuan_id || null,
+        tujuan_urutan: indeks >= 0 ? indeks + 1 : item.tujuan_urutan || null,
+      }
+    }),
   }
 
   if (suratDipilih.value?.id && suratDipilih.value.status === 'final') {
@@ -171,8 +264,14 @@ async function simpan() {
 
   try {
     if (suratDipilih.value?.id) {
-      await http.put(`/surat-tugas/${suratDipilih.value.id}`, data)
+      const respon = await http.put(`/surat-tugas/${suratDipilih.value.id}`, data)
       pesanBerhasil.value = 'Surat tugas berhasil diperbarui.'
+      if ((respon.data.peringatan || []).includes('SPPD/Laporan ikut berubah.')) {
+        pesanBerhasil.value += ' SPPD/Laporan ikut berubah.'
+      }
+      if (respon.data.info?.sppd_tanpa_pegawai?.length) {
+        pesanError.value = 'Ada SPPD yang tidak lagi memiliki pegawai. Silakan periksa dan hapus bila tidak diperlukan.'
+      }
     } else {
       await http.post('/surat-tugas', data)
       pesanBerhasil.value = 'Surat tugas berhasil dibuat.'
@@ -267,8 +366,30 @@ function pesanField(kunci) {
   return kesalahanForm.value[kunci]?.[0] || ''
 }
 
+function namaTujuanBaris(item) {
+  if (!item) return '-'
+  const baris = (detail.value?.tujuan || []).find(
+    t => Number(t.id) === Number(item.surat_tugas_tujuan_id),
+  )
+  return baris?.nama_tempat || item.tempat_tujuan || '-'
+}
+
 onMounted(async () => {
-  await Promise.all([muatDaftar(), muatPegawai()])
+  await Promise.all([muatDaftar(), muatPegawai(), muatTujuan()])
+
+  // Tautan "Ubah di Surat Tugas" dari form SPPD membuka surat yang dimaksud.
+  const idTautan = route.query.ubah
+  if (idTautan) {
+    try {
+      const respon = await http.get(`/surat-tugas/${idTautan}`)
+      suratDipilih.value = { id: respon.data.data.id, status: respon.data.data.status }
+      isiForm(respon.data.data)
+      kembalikanKeDraf.value = respon.data.data.status === 'final'
+      formTampil.value = true
+    } catch (gagal) {
+      pesanError.value = gagal.pesan || 'Gagal memuat surat tugas yang dimaksud.'
+    }
+  }
 })
 </script>
 
@@ -777,16 +898,6 @@ onMounted(async () => {
               cols="12"
               sm="6"
             >
-              <VTextField
-                v-model="form.tempat"
-                label="Tempat *"
-                :error-messages="pesanField('tempat')"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
               <VSelect
                 v-model="form.status"
                 label="Status"
@@ -800,25 +911,117 @@ onMounted(async () => {
                 rows="2"
               />
             </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.pejabat_tujuan_nama"
-                label="Nama pejabat tujuan"
-              />
-            </VCol>
-            <VCol
-              cols="12"
-              sm="6"
-            >
-              <VTextField
-                v-model="form.pejabat_tujuan_nip"
-                label="NIP pejabat tujuan"
-              />
-            </VCol>
           </VRow>
+
+          <div class="mt-5">
+            <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-2">
+              <h2 class="text-subtitle-2 font-weight-semibold mb-0">
+                Tempat tujuan <span class="text-error">*</span>
+              </h2>
+              <VBtn
+                size="small"
+                variant="tonal"
+                prepend-icon="bx-plus"
+                @click="tambahTujuan"
+              >
+                Tambah Tujuan
+              </VBtn>
+            </div>
+
+            <div
+              v-for="(tujuan, indeks) in tujuanForm"
+              :key="indeks"
+              class="border rounded pa-3 mb-3"
+            >
+              <div class="d-flex align-center justify-space-between gap-2 mb-2">
+                <span class="text-caption text-medium-emphasis">Tujuan {{ indeks + 1 }}</span>
+                <div class="d-flex align-center">
+                  <VBtn
+                    size="x-small"
+                    variant="text"
+                    :disabled="indeks === 0"
+                    @click="pindahTujuan(indeks, -1)"
+                  >
+                    <VIcon icon="bx-up-arrow-alt" size="18" />
+                  </VBtn>
+                  <VBtn
+                    size="x-small"
+                    variant="text"
+                    :disabled="indeks === tujuanForm.length - 1"
+                    @click="pindahTujuan(indeks, 1)"
+                  >
+                    <VIcon icon="bx-down-arrow-alt" size="18" />
+                  </VBtn>
+                  <VBtn
+                    size="x-small"
+                    variant="text"
+                    color="error"
+                    :disabled="tujuanForm.length === 1"
+                    @click="hapusTujuan(indeks)"
+                  >
+                    Hapus
+                  </VBtn>
+                </div>
+              </div>
+
+              <VRow>
+                <VCol cols="12" sm="6">
+                  <VAutocomplete
+                    v-model="tujuan.nama_tempat"
+                    :items="daftarTujuan"
+                    item-title="nama_tempat"
+                    item-value="nama_tempat"
+                    label="Nama tempat tujuan *"
+                    placeholder="Pilih dari daftar atau ketik bebas"
+                    :error-messages="pesanField(`tujuan.${indeks}.nama_tempat`)"
+                    @update:model-value="nilai => pilihMasterTujuan(tujuan, nilai)"
+                  />
+                </VCol>
+                <VCol cols="12" sm="6" class="d-flex align-center">
+                  <VCheckbox
+                    v-if="!tujuan.tujuan_id"
+                    v-model="tujuan.simpan_ke_master"
+                    label="Simpan ke daftar Tempat Tujuan"
+                    density="compact"
+                    hide-details
+                  />
+                  <span
+                    v-else
+                    class="text-caption text-medium-emphasis"
+                  >
+                    Terhubung ke master Tempat Tujuan.
+                  </span>
+                </VCol>
+                <VCol cols="12" sm="4">
+                  <VTextField
+                    v-model="tujuan.pejabat_nama"
+                    label="Nama pejabat tujuan"
+                    hint="Untuk tanda tangan 'Tiba di' pada SPPD."
+                    persistent-hint
+                  />
+                </VCol>
+                <VCol cols="12" sm="4">
+                  <VTextField
+                    v-model="tujuan.pejabat_nip"
+                    label="NIP pejabat tujuan"
+                  />
+                </VCol>
+                <VCol cols="12" sm="4">
+                  <VTextField
+                    v-model="tujuan.pejabat_jabatan"
+                    label="Jabatan pejabat tujuan"
+                    placeholder="Kepala Sekolah"
+                  />
+                </VCol>
+              </VRow>
+            </div>
+            <p
+              v-if="pesanField('tujuan')"
+              class="text-caption text-error mt-1 mb-0"
+            >
+              {{ pesanField('tujuan') }}
+            </p>
+          </div>
 
           <VAlert
             color="info"
@@ -845,6 +1048,7 @@ onMounted(async () => {
             <PilihPegawaiTugas
               v-model="pegawaiDipilih"
               :pegawai-tersedia="daftarPegawai"
+              :tujuan="tujuanForm"
             />
             <VAlert
               color="primary"
@@ -853,8 +1057,7 @@ onMounted(async () => {
               prepend-icon="bx-info-circle"
               class="mt-2 text-caption"
             >
-              SPPD dibuat kolektif untuk pegawai dengan tempat/tujuan yang sama. Jika berbeda, isi kolom
-              "Tempat/tujuan khusus" agar SPPD dibuat terpisah per pegawai.
+              Pilih tempat tujuan setiap pegawai. Pegawai dengan tujuan yang sama akan digabung dalam satu SPPD.
             </VAlert>
             <p
               v-if="pesanField('pegawai')"
@@ -988,10 +1191,10 @@ onMounted(async () => {
             </VCol>
             <VCol cols="12">
               <p class="text-caption text-medium-emphasis mb-1">
-                Tempat
+                Tempat tujuan
               </p>
               <p class="text-body-2 mb-0">
-                {{ detail.tempat }}
+                {{ (detail.tujuan || []).map(item => item.nama_tempat).filter(Boolean).join(', ') || '-' }}
               </p>
             </VCol>
           </VRow>
@@ -1016,7 +1219,7 @@ onMounted(async () => {
                     Tugas
                   </th>
                   <th class="text-caption text-medium-emphasis text-uppercase">
-                    Tempat/tujuan khusus
+                    Tempat tujuan
                   </th>
                 </tr>
               </thead>
@@ -1028,7 +1231,7 @@ onMounted(async () => {
                   <td>{{ pegawai.nama }}</td>
                   <td>{{ pegawai.nip || '-' }}</td>
                   <td>{{ pegawai.tugas || '-' }}</td>
-                  <td>{{ pegawai.tempat_tujuan || '-' }}</td>
+                  <td>{{ namaTujuanBaris(pegawai) }}</td>
                 </tr>
               </tbody>
             </VTable>

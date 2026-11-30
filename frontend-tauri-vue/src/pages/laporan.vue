@@ -32,17 +32,30 @@ const form = reactive({
   tanggal_laporan: hariIni,
 })
 
+// Empat kolom pertama diturunkan dari Surat Tugas; form menyimpan override saja.
+const turunan = ref({})
+const kunciTurunan = ['dasar_surat', 'maksud_tujuan', 'waktu_pelaksanaan', 'daerah_tujuan']
+const pakaiOverride = reactive({
+  dasar_surat: false,
+  maksud_tujuan: false,
+  waktu_pelaksanaan: false,
+  daerah_tujuan: false,
+})
+
 const bagian = [
-  { nomor: 'I', kunci: 'dasar_surat', label: 'DASAR SURAT DARI' },
-  { nomor: 'II', kunci: 'maksud_tujuan', label: 'MAKSUD DAN TUJUAN' },
-  { nomor: 'III', kunci: 'waktu_pelaksanaan', label: 'WAKTU PELAKSANAAN' },
-  { nomor: 'V', kunci: 'daerah_tujuan', label: 'DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI' },
   { nomor: 'VI', kunci: 'hadir_dalam_pertemuan', label: 'HADIR DALAM PERTEMUAN' },
   { nomor: 'VII', kunci: 'petunjuk_arahan', label: 'PETUNJUK / ARAH YANG DIBERIKAN' },
   { nomor: 'VIII', kunci: 'masalah_temuan', label: 'MASALAH TEMUAN' },
   { nomor: 'IX', kunci: 'saran_tindakan', label: 'SARAN TINDAKAN' },
   { nomor: 'X', kunci: 'lain_lain', label: 'LAIN-LAIN' },
 ]
+
+const labelTurunan = {
+  dasar_surat: ['I', 'DASAR SURAT DARI'],
+  maksud_tujuan: ['II', 'MAKSUD DAN TUJUAN'],
+  waktu_pelaksanaan: ['III', 'WAKTU PELAKSANAAN'],
+  daerah_tujuan: ['V', 'DAERAH TUJUAN / INSTANSI YANG DIKUNJUNGI'],
+}
 
 const namaBulan = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -62,21 +75,37 @@ function labelTanggal(iso) {
 }
 
 function isiForm(data) {
-  Object.keys(form).forEach((kunci) => {
-    form[kunci] = data?.[kunci] ?? (kunci === 'tanggal_laporan' ? hariIni : '')
+  const nilaiOverride = data?.nilai_override || {}
+  const penanda = data?.override || {}
+
+  turunan.value = data?.turunan || {}
+  kunciTurunan.forEach((kunci) => {
+    pakaiOverride[kunci] = Boolean(penanda[kunci])
+    form[kunci] = pakaiOverride[kunci] ? (nilaiOverride[kunci] ?? data?.[kunci] ?? '') : ''
   })
+
+  form.hadir_dalam_pertemuan = data?.hadir_dalam_pertemuan || ''
+  form.petunjuk_arahan = data?.petunjuk_arahan || ''
+  form.masalah_temuan = data?.masalah_temuan || ''
+  form.saran_tindakan = data?.saran_tindakan || ''
+  form.lain_lain = data?.lain_lain || ''
+  form.tanggal_laporan = data?.tanggal_laporan || hariIni
 }
 
 function isiOtomatis(surat) {
-  const tujuan = [...new Set(
-    (surat.pegawai || []).map((pegawai) => pegawai.tempat_tujuan || surat.tempat).filter(Boolean),
-  )]
-
-  form.dasar_surat = `Surat Tugas Nomor ${surat.nomor_surat_tugas} tanggal ${labelTanggal(surat.tanggal_surat)} perihal ${surat.maksud}`
-  form.maksud_tujuan = surat.maksud || ''
-  form.waktu_pelaksanaan = `${surat.tanggal_pelaksanaan_teks || ''}${surat.jam ? ', jam ' + surat.jam : ''}`
-  form.daerah_tujuan = tujuan.join('; ')
+  kunciTurunan.forEach((kunci) => {
+    pakaiOverride[kunci] = false
+    form[kunci] = ''
+  })
   form.tanggal_laporan = hariIni
+  if (surat) {
+    form.tanggal_laporan = hariIni
+  }
+}
+
+function ubahOverride(kunci, aktif) {
+  pakaiOverride[kunci] = aktif
+  if (!aktif) form[kunci] = ''
 }
 
 async function muatDaftarSurat() {
@@ -110,6 +139,7 @@ async function pilihSurat() {
     if (responLaporan.data.data) {
       isiForm(responLaporan.data.data)
     } else {
+      turunan.value = responLaporan.data.turunan || {}
       isiOtomatis(suratTerpilih.value)
     }
   } catch (gagal) {
@@ -125,7 +155,11 @@ async function simpan() {
   pesanBerhasil.value = ''
   kesalahan.value = {}
   try {
-    const respon = await http.put(`/surat-tugas/${idSurat.value}/laporan`, { ...form })
+    const data = { ...form }
+    kunciTurunan.forEach((kunci) => {
+      if (!pakaiOverride[kunci]) data[kunci] = null
+    })
+    const respon = await http.put(`/surat-tugas/${idSurat.value}/laporan`, data)
     isiForm(respon.data.data)
     pesanBerhasil.value = respon.data.pesan
     await muatDaftarSurat()
@@ -251,7 +285,52 @@ onMounted(async () => {
       <VCard>
         <VCardText>
           <VForm @submit.prevent="simpan">
+            <div class="text-subtitle-2 font-weight-medium mb-2 mt-4">
+              Dari Surat Tugas (read-only) — butir I–III dan V
+            </div>
             <VRow>
+              <VCol
+                v-for="kunci in kunciTurunan"
+                :key="kunci"
+                cols="12"
+              >
+                <div class="border rounded pa-3">
+                  <div class="d-flex flex-wrap align-center justify-space-between gap-2">
+                    <div class="text-caption font-weight-medium">
+                      {{ labelTurunan[kunci][0] }} {{ labelTurunan[kunci][1] }}
+                    </div>
+                    <VCheckbox
+                      :model-value="pakaiOverride[kunci]"
+                      label="Ubah manual"
+                      density="compact"
+                      hide-details
+                      @update:model-value="nilai => ubahOverride(kunci, nilai)"
+                    />
+                    <VBtn
+                      v-if="pakaiOverride[kunci]"
+                      size="x-small"
+                      variant="text"
+                      color="primary"
+                      prepend-icon="bx-reset"
+                      @click="ubahOverride(kunci, false)"
+                    >
+                      Kembali ke Surat Tugas
+                    </VBtn>
+                  </div>
+                  <div class="text-body-2 bg-grey-lighten-4 rounded pa-2 mt-2">
+                    {{ turunan[kunci] || '-' }}
+                  </div>
+                  <VTextarea
+                    v-if="pakaiOverride[kunci]"
+                    v-model="form[kunci]"
+                    :label="`Isian manual ${labelTurunan[kunci][1]}`"
+                    :error-messages="pesanField(kunci)"
+                    rows="2"
+                    class="mt-2"
+                  />
+                </div>
+              </VCol>
+
               <VCol
                 v-for="item in bagian"
                 :key="item.kunci"

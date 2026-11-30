@@ -6,6 +6,7 @@ export const routes = [
     children: [
       { path: 'dashboard', name: 'beranda', meta: { judul: 'Beranda' }, component: () => import('@/pages/dashboard.vue') },
       { path: 'pegawai', name: 'pegawai', meta: { judul: 'Pegawai' }, component: () => import('@/pages/pegawai.vue') },
+      { path: 'tujuan', name: 'tujuan', meta: { judul: 'Tempat Tujuan' }, component: () => import('@/pages/tujuan.vue') },
       { path: 'surat-tugas', name: 'surat-tugas', meta: { judul: 'Surat Tugas' }, component: () => import('@/pages/surat-tugas.vue') },
       { path: 'sppd', name: 'sppd', meta: { judul: 'SPPD' }, component: () => import('@/pages/sppd.vue') },
       { path: 'laporan', name: 'laporan', meta: { judul: 'Laporan Perjalanan' }, component: () => import('@/pages/laporan.vue') },

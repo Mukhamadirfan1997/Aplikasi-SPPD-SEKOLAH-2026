@@ -59,12 +59,28 @@ class SuratTugas extends Model
     }
 
     /**
+     * Daftar tujuan pada surat tugas ini (Fase 9b).
+     */
+    public function tujuanTugas(): HasMany
+    {
+        return $this->hasMany(SuratTugasTujuan::class)->orderBy('urutan')->orderBy('id');
+    }
+
+    /**
+     * Tujuan pertama (utama) pada surat tugas ini.
+     */
+    public function tujuanUtama(): HasOne
+    {
+        return $this->hasOne(SuratTugasTujuan::class)->orderBy('urutan')->orderBy('id');
+    }
+
+    /**
      * Pegawai yang ditugaskan, lengkap dengan tugas per orang.
      */
     public function pegawai(): BelongsToMany
     {
         return $this->belongsToMany(Pegawai::class, 'surat_tugas_pegawai')
-            ->withPivot(['tugas', 'tempat_tujuan', 'urutan'])
+            ->withPivot(['tugas', 'tempat_tujuan', 'urutan', 'surat_tugas_tujuan_id'])
             ->withTimestamps()
             ->orderByPivot('urutan');
     }

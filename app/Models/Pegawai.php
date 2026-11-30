@@ -57,7 +57,7 @@ class Pegawai extends Model
     public function suratTugas(): BelongsToMany
     {
         return $this->belongsToMany(SuratTugas::class, 'surat_tugas_pegawai')
-            ->withPivot(['tugas', 'tempat_tujuan', 'urutan'])
+            ->withPivot(['tugas', 'tempat_tujuan', 'urutan', 'surat_tugas_tujuan_id'])
             ->withTimestamps()
             ->orderByPivot('urutan');
     }

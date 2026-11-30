@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\SppdRequest;
 use App\Http\Resources\SppdResource;
 use App\Models\Sppd;
-use App\Support\Terbilang;
+use App\Models\SuratTugas;
+use App\Models\SuratTugasTujuan;
+use App\Services\SppdDataTurunan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -23,7 +25,7 @@ class SppdController extends Controller
 
         $sppd = Sppd::query()
             ->when($suratTugasId, fn ($query) => $query->where('surat_tugas_id', $suratTugasId))
-            ->with(['pegawai', 'pegawaiBersama', 'suratTugas'])
+            ->with(['pegawai', 'pegawaiBersama', 'suratTugas', 'tujuanTugas'])
             ->withCount(['pengikut', 'pegawaiBersama'])
             ->latest('id')
             ->paginate(15);
@@ -32,45 +34,65 @@ class SppdController extends Controller
     }
 
     /**
-     * Detail satu SPPD beserta pegawai dan pengikutnya.
+     * Detail satu SPPD beserta pegawai (dari Surat Tugas) dan pengikutnya.
      */
     public function show(Sppd $sppd): JsonResponse
     {
-        $sppd->load(['pegawai', 'pegawaiBersama', 'suratTugas', 'pengikut']);
+        $sppd->load(['pegawai', 'pegawaiBersama', 'suratTugas', 'tujuanTugas', 'pengikut']);
 
         return (new SppdResource($sppd))->response();
     }
 
     /**
-     * Buat SPPD secara manual (selain lewat tombol "Buat SPPD" pada surat tugas).
+     * Tambah SPPD manual untuk satu tujuan surat tugas.
      */
     public function store(SppdRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $pegawaiData = Arr::pull($data, 'pegawai', []);
         $pengikut = Arr::pull($data, 'pengikut', []);
+        Arr::forget($data, 'pegawai');
 
-        // Satu surat tugas boleh memiliki beberapa SPPD selama tempat/tujuannya berbeda.
-        $sudahAda = Sppd::where('surat_tugas_id', $data['surat_tugas_id'])
-            ->where('tempat_tujuan', $data['tempat_tujuan'])
+        $surat = SuratTugas::with(['pegawai', 'tujuanTugas'])->findOrFail($data['surat_tugas_id']);
+        $tujuan = $this->tentukanTujuan($surat, $data['surat_tugas_tujuan_id'] ?? null);
+
+        if (! $tujuan) {
+            return response()->json([
+                'pesan' => 'Surat tugas belum memiliki tujuan, sehingga SPPD tidak dapat dibuat.',
+                'kesalahan' => [],
+            ], 422);
+        }
+
+        $sudahAda = Sppd::where('surat_tugas_id', $surat->id)
+            ->where('surat_tugas_tujuan_id', $tujuan->id)
             ->exists();
 
         if ($sudahAda) {
             return response()->json([
-                'pesan' => 'SPPD untuk surat tugas dan tujuan ini sudah ada. Ubah SPPD yang ada untuk menambah pegawai.',
+                'pesan' => 'SPPD untuk tujuan ini sudah ada. Ubah SPPD yang ada untuk menyesuaikan isian.',
                 'kesalahan' => [],
             ], 409);
         }
 
-        $sppd = DB::transaction(function () use ($data, $pegawaiData, $pengikut): Sppd {
-            $sppd = Sppd::create($this->dataLengkap($data));
-            $this->syncPegawaiBersama($sppd, $pegawaiData);
+        $data['surat_tugas_tujuan_id'] = $tujuan->id;
+        $data['tempat_tujuan'] = $tujuan->nama_tempat;
+        $data['pegawai_id'] = ($data['pegawai_id'] ?? null) ?: $this->pegawaiPertama($surat, $tujuan)?->id;
+        $data['lama_perjalanan_hari'] = 1;
+
+        if (! $data['pegawai_id']) {
+            return response()->json([
+                'pesan' => 'Tujuan ini belum memiliki pegawai pada Surat Tugas.',
+                'kesalahan' => [],
+            ], 422);
+        }
+
+        $sppd = DB::transaction(function () use ($data, $pengikut): Sppd {
+            $sppd = Sppd::create($data);
             $this->syncPengikut($sppd, $pengikut);
 
             return $sppd;
         });
 
-        $sppd->load(['pegawai', 'pegawaiBersama', 'pengikut']);
+        $sppd->load(['pegawai', 'pegawaiBersama', 'suratTugas', 'tujuanTugas', 'pengikut']);
 
         return (new SppdResource($sppd))
             ->response()
@@ -78,21 +100,35 @@ class SppdController extends Controller
     }
 
     /**
-     * Perbarui SPPD; lama perjalanan dihitung ulang di backend.
+     * Perbarui isian SPPD dan override. Nilai turunan tetap dihitung service.
      */
     public function update(SppdRequest $request, Sppd $sppd): JsonResponse
     {
         $data = $request->validated();
-        $pegawaiData = Arr::pull($data, 'pegawai', []);
         $pengikut = Arr::pull($data, 'pengikut', []);
+        Arr::forget($data, 'pegawai');
 
-        DB::transaction(function () use ($sppd, $data, $pegawaiData, $pengikut): void {
-            $sppd->update($this->dataLengkap($data));
-            $this->syncPegawaiBersama($sppd, $pegawaiData);
+        if (! empty($data['surat_tugas_id']) && (int) $data['surat_tugas_id'] !== (int) $sppd->surat_tugas_id) {
+            $surat = SuratTugas::with(['pegawai', 'tujuanTugas'])->findOrFail($data['surat_tugas_id']);
+            $tujuan = $this->tentukanTujuan($surat, $data['surat_tugas_tujuan_id'] ?? null);
+            $data['surat_tugas_tujuan_id'] = $tujuan?->id;
+            $data['tempat_tujuan'] = $tujuan?->nama_tempat;
+        } elseif (array_key_exists('surat_tugas_tujuan_id', $data)) {
+            $tujuan = $sppd->suratTugas
+                ? $this->tentukanTujuan($sppd->suratTugas, $data['surat_tugas_tujuan_id'])
+                : null;
+            if ($tujuan) {
+                $data['surat_tugas_tujuan_id'] = $tujuan->id;
+                $data['tempat_tujuan'] = $tujuan->nama_tempat;
+            }
+        }
+
+        DB::transaction(function () use ($sppd, $data, $pengikut): void {
+            $sppd->update($data);
             $this->syncPengikut($sppd, $pengikut);
         });
 
-        $sppd->load(['pegawai', 'pegawaiBersama', 'pengikut']);
+        $sppd->load(['pegawai', 'pegawaiBersama', 'suratTugas', 'tujuanTugas', 'pengikut']);
 
         return (new SppdResource($sppd))->response();
     }
@@ -108,32 +144,35 @@ class SppdController extends Controller
     }
 
     /**
-     * Lengkapi data dengan lama perjalanan yang dihitung backend.
-     *
-     * @param array<string, mixed> $data
-     * @return array<string, mixed>
+     * Tentukan tujuan SPPD; kosong berarti tujuan pertama.
      */
-    private function dataLengkap(array $data): array
+    private function tentukanTujuan(SuratTugas $surat, mixed $idTujuan): ?SuratTugasTujuan
     {
-        $data['lama_perjalanan_hari'] = Terbilang::lamaHari($data['tanggal_berangkat'], $data['tanggal_kembali']);
+        $tujuan = $surat->tujuanTugas->sortBy('urutan')->values();
 
-        return $data;
+        if ($idTujuan) {
+            return $tujuan->firstWhere('id', (int) $idTujuan);
+        }
+
+        return $tujuan->first();
     }
 
     /**
-     * Samakan daftar pegawai kolektif dengan isian form.
-     *
-     * @param array<string, mixed> $pegawai
+     * Pegawai pertama pada tujuan tertentu (pivot tanpa tujuan = tujuan utama).
      */
-    private function syncPegawaiBersama(Sppd $sppd, array $pegawai): void
+    private function pegawaiPertama(SuratTugas $surat, SuratTugasTujuan $tujuan)
     {
-        $data = collect($pegawai)
-            ->filter(fn ($item) => ! empty($item['id']))
-            ->values()
-            ->mapWithKeys(fn ($item, $indeks) => [(int) $item['id'] => ['urutan' => $indeks + 1]])
-            ->all();
+        $utama = $surat->tujuanTugas->sortBy('urutan')->first();
 
-        $sppd->pegawaiBersama()->sync($data);
+        return $surat->pegawai->first(function ($pegawai) use ($tujuan, $utama): bool {
+            $idPivot = $pegawai->pivot->surat_tugas_tujuan_id ?? null;
+
+            if ($idPivot === null) {
+                return (int) $tujuan->id === (int) $utama?->id;
+            }
+
+            return (int) $idPivot === (int) $tujuan->id;
+        });
     }
 
     /**
