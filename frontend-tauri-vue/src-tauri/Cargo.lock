@@ -3554,6 +3554,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-shell",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]

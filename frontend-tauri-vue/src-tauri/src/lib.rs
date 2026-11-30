@@ -14,6 +14,18 @@ use serde::Serialize;
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_shell::{process::CommandChild, process::CommandEvent, ShellExt};
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+/// Jalankan perintah bantu tanpa memunculkan jendela konsol di Windows.
+fn tanpa_jendela(command: &mut StdCommand) -> &mut StdCommand {
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
 /// Status server PHP yang dibaca layar "Menyiapkan aplikasi...".
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -157,7 +169,8 @@ fn buka_folder_log(app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let folder = state.data_dir.join("logs");
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    StdCommand::new("explorer")
+    let mut perintah = StdCommand::new("explorer");
+    tanpa_jendela(&mut perintah)
         .arg(folder)
         .spawn()
         .map_err(|e| e.to_string())?;
@@ -569,7 +582,8 @@ fn jalankan_migrasi(state: &AppState, env: &HashMap<String, String>) -> Result<(
         ),
     );
 
-    let keluaran = StdCommand::new(jalur(&state.php_exe))
+    let mut perintah = StdCommand::new(jalur(&state.php_exe));
+    let keluaran = tanpa_jendela(&mut perintah)
         .arg("-c")
         .arg(jalur(&php_ini))
         .arg("-d")
@@ -630,7 +644,8 @@ fn matikan_server(app: &tauri::AppHandle) {
             let pid = child.pid();
             let _ = child.kill();
             // Pastikan proses benar-benar berhenti di Windows.
-            let _ = StdCommand::new("taskkill")
+            let mut perintah = StdCommand::new("taskkill");
+            let _ = tanpa_jendela(&mut perintah)
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .output();
         }
@@ -642,7 +657,8 @@ fn matikan_server(app: &tauri::AppHandle) {
 fn matikan_proses_yatim(state: &AppState) {
     if let Ok(pid) = fs::read_to_string(state.data_dir.join("php.pid")) {
         if let Ok(pid) = pid.trim().parse::<u32>() {
-            let _ = StdCommand::new("taskkill")
+            let mut perintah = StdCommand::new("taskkill");
+            let _ = tanpa_jendela(&mut perintah)
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .output();
         }
@@ -659,7 +675,8 @@ fn matikan_proses_yatim(state: &AppState) {
          }}"
     );
 
-    let _ = StdCommand::new("powershell")
+    let mut perintah = StdCommand::new("powershell");
+    let _ = tanpa_jendela(&mut perintah)
         .args([
             "-NoProfile",
             "-NonInteractive",
