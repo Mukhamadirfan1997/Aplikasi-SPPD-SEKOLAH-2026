@@ -1036,6 +1036,7 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
 | U10 | Build frontend & installer | **LULUS** | `npm run build` sukses (23,41s); `npm run tauri icon Logo/sppd-logo-1024.png` memperbarui seluruh ikon; `npm run tauri build` menghasilkan NSIS `SPPD Sekolah_1.0.0_x64-setup.exe` |
 | U11 | Uji langsung Chrome headless | **LULUS** | 20 asersi DOM pada 6 layar + 7 asersi khusus Surat Tugas final, 0 galat JavaScript; skrip di `storage/app/uji/uji-ui.mjs` (berkas bantu, diabaikan git) |
 | U12 | Cetak printer F4, Word visual, dan LAN dua perangkat | **BELUM DIUJI** | Tidak ada printer F4, Word, atau perangkat kedua pada lingkungan ini (sama seperti Fase 9b) |
+| U13 | Pasang installer di laptop pengembangan | **LULUS** | `SPPD Sekolah_1.0.0_x64-setup.exe /S` keluar 0; `sppd-sekolah.exe` di `C:\Users\yudhi\AppData\Local\SPPD Sekolah` diperbarui; pintasan Start Menu dibuat; aplikasi dijalankan, server sampingan memakai port 8001, `GET /api/ping` dan `GET /app/index.html` keduanya 200; data lama tetap ada (1 sekolah, 12 pegawai, 2 surat tugas, 2 SPPD) |
 
 **Catatan perapian UI.**
 
@@ -1043,6 +1044,9 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
   `storage/app/uji/`; status Surat Tugas dikembalikan ke `draf` setelah uji.
 - Berkas bantu uji (`uji-masuk.html`, `uji-ui.mjs`, tangkapan layar) berada di luar sumber aplikasi
   dan dihapus/diabaikan git, sehingga tidak ikut dirilis.
+- Pemasangan di laptop pengembangan memakai perintah
+  `Start-Process "SPPD Sekolah_1.0.0_x64-setup.exe" -ArgumentList "/S" -Wait`. Data aplikasi tetap
+  berada di `%APPDATA%\id.sch.sppd.sekolah\` dan tidak ditimpa oleh pemasangan ulang.
 
 ---
 
