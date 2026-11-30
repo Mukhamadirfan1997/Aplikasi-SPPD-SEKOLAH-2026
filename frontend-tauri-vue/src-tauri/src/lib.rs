@@ -129,7 +129,7 @@ fn status_server(state: tauri::State<'_, AppState>) -> StatusServer {
 #[tauri::command]
 fn simpan_berkas_unduhan(path: String, isi: Vec<u8>) -> Result<(), String> {
     if path.trim().is_empty() {
-        return Err('Lokasi penyimpanan tidak boleh kosong.'.into());
+        return Err("Lokasi penyimpanan tidak boleh kosong.".into());
     }
 
     fs::write(&path, isi).map_err(|galat| format!("Berkas gagal disimpan: {galat}"))
