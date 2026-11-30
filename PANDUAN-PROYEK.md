@@ -332,6 +332,23 @@ nyaman di layar laptop sekolah (1366×768) maupun ponsel. Warna utama tema diuba
 
 Halaman **Tempat Tujuan** (Fase 9b) mengelola master dengan pencarian, tambah/ubah, nonaktifkan/aktifkan, hapus, unduh template, dan impor Excel/CSV. Form **Surat Tugas** memiliki bagian Tujuan (banyak baris, pilih master atau tulis sendiri) dan pilihan tujuan per pegawai. Form **SPPD** menampilkan nilai turunan bersifat read-only dengan tombol "Ubah di Surat Tugas", serta override opsional yang dapat dikembalikan ke nilai otomatis. Form **Laporan** menampilkan butir I–III dan V sebagai nilai turunan, dengan opsi "Ubah manual" / "Kembali ke Surat Tugas".
 
+**Perapian UI (sesudah Fase 9b):** keempat halaman daftar (Surat Tugas, SPPD, Pegawai, Tempat Tujuan)
+memakai satu komponen `src/components/AksiBaris.vue`. Aksi utama berupa tombol ikon dengan tooltip dan
+`aria-label`; aksi lain masuk menu titik tiga. **Hapus** hanya ada di menu, selalu meminta konfirmasi
+yang menyebut nama/nomor data dan dampaknya, dengan tombol **Batal** sebagai fokus awal. Kolom aksi
+tidak membungkus (lebar ±160px) dan dipakai ulang di kartu layar hp.
+
+**Palet warna:** teal `#0F766E` tetap sebagai `primary` (hover `#115E59`, tonal `#CCFBF1`), ditambah
+aksen emas `#D4A017` yang tampil hemat pada pin lambang logo — bukan tombol utama. Latar
+`#F6F8FA`, kartu `#FFFFFF`, teks `#1F2937`/`#475569`, `success #2E7D32`, `info #0284C7`,
+`warning #F59E0B` (teks gelap), `error #DC2626`. Tema gelap memakai teal terang `#14B8A6`/`#2DD4BF`
+di atas permukaan `#1E293B`. Semua warna diambil dari variabel tema Vuetify; tidak ada hex di komponen.
+
+**Logo aplikasi:** `Logo/sppd-logo.svg` dipakai di kop sidebar dan halaman Login, `Logo/favicon.svg`
+disalin ke `public/favicon.svg`, dan seluruh ikon Tauri/installer dibuat dari
+`Logo/sppd-logo-1024.png`. Lambang daerah/logo sekolah tetap menjadi unggahan Pengaturan Sekolah
+untuk kop surat, bukan logo aplikasi.
+
 ## 10. Struktur Folder
 
 ```text
@@ -995,6 +1012,37 @@ Fase ini dikerjakan **di atas kode Fase 10** (bukan "sebelum Fase 10" seperti re
 - `SppdDataTurunan` dan `LaporanDataTurunan` adalah satu-satunya tempat perhitungan nilai efektif. Blade, controller, resource, dan `EksporWord` hanya memanggil layanan.
 - Kolom turunan lama sengaja tetap ada dan dibuat nullable; kolom kosong berarti "ikut Surat Tugas". Tidak ada penghapusan tabel/kolom.
 - Perubahan `Footer.vue` ("By: OPS — Rejoso") sudah ada sebelum Fase 9b dan **tidak** diubah dalam fase ini.
+
+### Perapian UI — AksiBaris, palet, dan logo (30 November 2026) ✅
+
+Pekerjaan ini hanya mengubah tampilan. Tidak ada endpoint, aturan bisnis, atau skema yang diubah;
+`git status` tidak menunjukkan perubahan pada `app/`, `routes/`, `database/`, maupun `tests/`.
+Komponen `src/components/AksiBaris.vue` dipakai di empat halaman daftar, baik tabel desktop maupun
+kartu layar hp. Palet dan logo mengikuti Bagian 9.
+
+**Bukti pengujian.** Istilah status seperti didefinisikan pada Fase 10.
+
+| No | Uji | Status | Bukti / alasan |
+|---|---|---|---|
+| U1 | Tombol aksi utama dan menu titik tiga | **LULUS** | Chrome headless: tiap baris Surat Tugas memuat 3 tombol ikon (`Lihat`, `Ubah`, `Cetak`) + menu; `aria-label` sesuai label |
+| U2 | Pemetaan menu Surat Tugas | **LULUS** | `Perbarui SPPD`, `Ubah Laporan`, `Ekspor`, `Hapus`; Hapus paling bawah dan berwarna `error` |
+| U3 | Pemetaan menu SPPD | **LULUS** | `Ekspor`, `Hitung ulang`, `Hapus` (pemisah sebelum Hapus) |
+| U4 | Pemetaan menu Pegawai & Tempat Tujuan | **LULUS** | `Nonaktifkan`, `Hapus` pada kedua halaman; status dapat diubah tanpa mengubah endpoint |
+| U5 | Dialog konfirmasi hapus | **LULUS** | Menyebut nomor `421.3/021/DPD/2026` dan dampak "SPPD dan laporan terkait ikut terhapus"; tombol **Batal** menjadi fokus awal |
+| U6 | Surat Tugas final | **LULUS** | Status sementara diubah menjadi `final`: tombol Ubah tetap tampil, nonaktif, tooltip/aria-label "Surat final, kembalikan ke draf untuk mengubah"; status dikembalikan ke draf |
+| U7 | Logo aplikasi | **LULUS** | Sidebar dan halaman Masuk memuat `sppd-logo.svg`; `favicon.svg` tersedia di `public/` dan hasil build |
+| U8 | Warna tertanam | **LULUS** | Tidak ada hex di komponen `.vue`; seluruh warna memakai variabel tema Vuetify (`on-primary` untuk teks putih); satu aksen emas `#D4A017` pada kop sidebar |
+| U9 | Tampilan hp | **LULUS** | Lembar 390×844: kartu Surat Tugas memakai komponen `AksiBaris` yang sama dengan tabel |
+| U10 | Build frontend & installer | **LULUS** | `npm run build` sukses (23,41s); `npm run tauri icon Logo/sppd-logo-1024.png` memperbarui seluruh ikon; `npm run tauri build` menghasilkan NSIS `SPPD Sekolah_1.0.0_x64-setup.exe` |
+| U11 | Uji langsung Chrome headless | **LULUS** | 20 asersi DOM pada 6 layar + 7 asersi khusus Surat Tugas final, 0 galat JavaScript; skrip di `storage/app/uji/uji-ui.mjs` (berkas bantu, diabaikan git) |
+| U12 | Cetak printer F4, Word visual, dan LAN dua perangkat | **BELUM DIUJI** | Tidak ada printer F4, Word, atau perangkat kedua pada lingkungan ini (sama seperti Fase 9b) |
+
+**Catatan perapian UI.**
+
+- Akun dan token untuk uji langsung dibuat sementara di basis data lokal memakai berkas bantu
+  `storage/app/uji/`; status Surat Tugas dikembalikan ke `draf` setelah uji.
+- Berkas bantu uji (`uji-masuk.html`, `uji-ui.mjs`, tangkapan layar) berada di luar sumber aplikasi
+  dan dihapus/diabaikan git, sehingga tidak ikut dirilis.
 
 ---
 

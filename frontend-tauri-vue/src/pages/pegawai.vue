@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import AksiBaris from '@/components/AksiBaris.vue'
 import FormPegawai from '@/components/FormPegawai.vue'
 import http, { unduhBerkas } from '@/services/api'
 
@@ -88,7 +89,6 @@ async function simpan(data) {
 }
 
 async function hapus(pegawai) {
-  if (!window.confirm(`Hapus pegawai ${pegawai.nama}?`)) return
   try {
     await http.delete(`/pegawai/${pegawai.id}`)
     pesanBerhasil.value = 'Pegawai berhasil dihapus.'
@@ -96,6 +96,41 @@ async function hapus(pegawai) {
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal menghapus pegawai.'
   }
+}
+
+async function ubahStatus(pegawai) {
+  pesanError.value = ''
+  try {
+    await http.put(`/pegawai/${pegawai.id}`, { ...pegawai, aktif: !pegawai.aktif })
+    pesanBerhasil.value = pegawai.aktif
+      ? 'Pegawai berhasil dinonaktifkan.'
+      : 'Pegawai berhasil diaktifkan.'
+    await muatDaftar()
+  } catch (gagal) {
+    pesanError.value = gagal.pesan || 'Gagal mengubah status pegawai.'
+  }
+}
+
+/* Aksi utama: Ubah. Menu: Nonaktifkan/Aktifkan, Hapus. */
+function aksiUtamaPegawai() {
+  return [{ kunci: 'ubah', ikon: 'bx-edit', label: 'Ubah' }]
+}
+
+function aksiMenuPegawai(pegawai) {
+  return [
+    {
+      kunci: 'status',
+      ikon: pegawai.aktif ? 'bx-toggle-left' : 'bx-toggle-right',
+      label: pegawai.aktif ? 'Nonaktifkan' : 'Aktifkan',
+    },
+    { kunci: 'hapus', ikon: 'bx-trash', label: 'Hapus', bahaya: true },
+  ]
+}
+
+function jalankanAksiPegawai(pegawai, kunci) {
+  if (kunci === 'ubah') return ubah(pegawai)
+  if (kunci === 'status') return ubahStatus(pegawai)
+  if (kunci === 'hapus') return hapus(pegawai)
 }
 
 async function unduhTemplate(format) {
@@ -367,23 +402,13 @@ onMounted(muatDaftar)
                       </VChip>
                     </td>
                     <td class="text-right">
-                      <div class="d-flex flex-wrap justify-end gap-2">
-                        <VBtn
-                          variant="text"
-                          size="small"
-                          @click="ubah(pegawai)"
-                        >
-                          Ubah
-                        </VBtn>
-                        <VBtn
-                          variant="text"
-                          color="error"
-                          size="small"
-                          @click="hapus(pegawai)"
-                        >
-                          Hapus
-                        </VBtn>
-                      </div>
+                      <AksiBaris
+                        :aksi-utama="aksiUtamaPegawai()"
+                        :aksi-menu="aksiMenuPegawai(pegawai)"
+                        :nama-data="pegawai.nama"
+                        dampak-hapus="Riwayat penugasan pada surat tugas lama tetap tersimpan sebagai arsip."
+                        @aksi="kunci => jalankanAksiPegawai(pegawai, kunci)"
+                      />
                     </td>
                   </tr>
                 </tbody>
@@ -436,24 +461,14 @@ onMounted(muatDaftar)
                       {{ pegawai.jabatan || '-' }}
                     </div>
                   </div>
-                  <div class="d-flex gap-2 mt-3">
-                    <VBtn
-                      variant="tonal"
-                      size="small"
-                      class="flex-grow-1"
-                      @click="ubah(pegawai)"
-                    >
-                      Ubah
-                    </VBtn>
-                    <VBtn
-                      variant="tonal"
-                      color="error"
-                      size="small"
-                      class="flex-grow-1"
-                      @click="hapus(pegawai)"
-                    >
-                      Hapus
-                    </VBtn>
+                  <div class="d-flex justify-end mt-3 pt-2 border-top">
+                    <AksiBaris
+                      :aksi-utama="aksiUtamaPegawai()"
+                      :aksi-menu="aksiMenuPegawai(pegawai)"
+                      :nama-data="pegawai.nama"
+                      dampak-hapus="Riwayat penugasan pada surat tugas lama tetap tersimpan sebagai arsip."
+                      @aksi="kunci => jalankanAksiPegawai(pegawai, kunci)"
+                    />
                   </div>
                 </VCardText>
               </VCard>

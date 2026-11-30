@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ambilUrlApi, aturUrlApi } from '@/services/api'
 import { auth, daftar, masuk, statusPendaftaran, sudahMasuk } from '@/stores/auth'
 import { muatSekolah } from '@/stores/sekolah'
+import logoSppd from '@images/sppd-logo.svg?url'
 
 const router = useRouter()
 const mode = ref('masuk')
@@ -139,9 +140,11 @@ onMounted(periksaStatus)
         <VCardText class="pa-6 pa-sm-8">
           <!-- Kop kartu: penanda aplikasi, judul, dan petunjuk singkat. -->
           <div class="text-center mb-6">
-            <div class="login-mark mx-auto mb-4">
-              <VIcon icon="bx-file-blank" size="30" />
-            </div>
+            <img
+              class="login-mark mx-auto mb-4"
+              :src="logoSppd"
+              alt="Logo SPPD Sekolah"
+            >
             <h1 class="text-h5 font-weight-bold mb-2">{{ judul }}</h1>
             <p class="text-body-2 text-medium-emphasis mb-0">{{ subJudul }}</p>
           </div>
@@ -357,15 +360,10 @@ onMounted(periksaStatus)
 }
 
 .login-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   inline-size: 3.5rem;
   block-size: 3.5rem;
   border-radius: 1rem;
-  background: rgb(var(--v-theme-primary));
-  box-shadow: 0 6px 16px rgba(var(--v-theme-primary), 0.28);
-  color: #fff;
 }
 
 .judul-bagian {

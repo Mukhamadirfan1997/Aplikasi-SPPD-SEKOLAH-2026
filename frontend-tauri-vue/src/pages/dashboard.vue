@@ -268,17 +268,17 @@ onMounted(muatRingkasan)
 <style lang="scss" scoped>
 // Teks di atas kartu berwarna primary perlu kontras putih yang eksplisit.
 .teks-atas {
-  color: rgba(255, 255, 255, 0.82) !important;
+  color: rgba(var(--v-theme-on-primary), 0.82) !important;
   font-size: 0.875rem !important;
   line-height: 1.25rem !important;
 }
 
 .teks-utama {
-  color: #fff !important;
+  color: rgb(var(--v-theme-on-primary)) !important;
 }
 
 .teks-pendukung {
-  color: rgba(255, 255, 255, 0.94) !important;
+  color: rgba(var(--v-theme-on-primary), 0.94) !important;
   font-size: 0.875rem !important;
 }
 

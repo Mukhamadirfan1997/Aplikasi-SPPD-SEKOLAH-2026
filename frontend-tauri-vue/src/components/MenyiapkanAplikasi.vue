@@ -187,7 +187,7 @@ onMounted(() => {
 <style scoped>
 .layar-siap {
   min-block-size: 100vh;
-  background: #f6f8fa;
+  background: rgb(var(--v-theme-background));
 }
 
 .mark-siap {
@@ -197,7 +197,7 @@ onMounted(() => {
   inline-size: 4rem;
   block-size: 4rem;
   border-radius: 1rem;
-  background: #0f766e;
-  color: #fff;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import AksiBaris from '@/components/AksiBaris.vue'
 import http, { unduhBerkas } from '@/services/api'
 
 const daftar = ref([])
@@ -96,7 +97,6 @@ async function simpan() {
 }
 
 async function hapus(item) {
-  if (!window.confirm(`Hapus tempat tujuan ${item.nama_tempat}? Dokumen lama tetap menyimpan salinannya.`)) return
   try {
     await http.delete(`/tujuan/${item.id}`)
     pesanBerhasil.value = 'Tempat tujuan berhasil dihapus.'
@@ -104,6 +104,48 @@ async function hapus(item) {
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal menghapus tempat tujuan.'
   }
+}
+
+async function ubahStatus(item) {
+  pesanError.value = ''
+  try {
+    await http.put(`/tujuan/${item.id}`, {
+      nama_tempat: item.nama_tempat,
+      alamat: item.alamat || '',
+      pejabat_nama: item.pejabat_nama || '',
+      pejabat_nip: item.pejabat_nip || '',
+      pejabat_jabatan: item.pejabat_jabatan || '',
+      aktif: !item.aktif,
+    })
+    pesanBerhasil.value = item.aktif
+      ? 'Tempat tujuan berhasil dinonaktifkan.'
+      : 'Tempat tujuan berhasil diaktifkan.'
+    await muatDaftar()
+  } catch (gagal) {
+    pesanError.value = gagal.pesan || 'Gagal mengubah status tempat tujuan.'
+  }
+}
+
+/* Aksi utama: Ubah. Menu: Nonaktifkan/Aktifkan, Hapus. */
+function aksiUtamaTujuan() {
+  return [{ kunci: 'ubah', ikon: 'bx-edit', label: 'Ubah' }]
+}
+
+function aksiMenuTujuan(item) {
+  return [
+    {
+      kunci: 'status',
+      ikon: item.aktif ? 'bx-toggle-left' : 'bx-toggle-right',
+      label: item.aktif ? 'Nonaktifkan' : 'Aktifkan',
+    },
+    { kunci: 'hapus', ikon: 'bx-trash', label: 'Hapus', bahaya: true },
+  ]
+}
+
+function jalankanAksiTujuan(item, kunci) {
+  if (kunci === 'ubah') return bukaUbah(item)
+  if (kunci === 'status') return ubahStatus(item)
+  if (kunci === 'hapus') return hapus(item)
 }
 
 async function unduhTemplate(format) {
@@ -297,19 +339,67 @@ onMounted(muatDaftar)
                     {{ item.aktif ? 'Aktif' : 'Nonaktif' }}
                   </VChip>
                 </td>
-                <td>
-                  <div class="d-flex justify-end gap-1">
-                    <VBtn size="small" variant="text" color="primary" @click="bukaUbah(item)">
-                      Ubah
-                    </VBtn>
-                    <VBtn size="small" variant="text" color="error" @click="hapus(item)">
-                      Hapus
-                    </VBtn>
-                  </div>
+                <td class="text-end">
+                  <AksiBaris
+                    :aksi-utama="aksiUtamaTujuan()"
+                    :aksi-menu="aksiMenuTujuan(item)"
+                    :nama-data="item.nama_tempat"
+                    dampak-hapus="Surat tugas, SPPD, dan laporan lama tetap menyimpan salinan tujuan ini."
+                    @aksi="kunci => jalankanAksiTujuan(item, kunci)"
+                  />
                 </td>
               </tr>
             </tbody>
           </VTable>
+        </div>
+
+        <!-- Kartu: layar kecil (hp) -->
+        <div class="d-md-none mt-4">
+          <p
+            v-if="sedangMuat"
+            class="text-center text-body-2 text-medium-emphasis py-6"
+          >
+            Memuat data...
+          </p>
+          <p
+            v-else-if="!daftar.length"
+            class="text-center text-body-2 text-medium-emphasis py-6"
+          >
+            Belum ada tempat tujuan. Tambah manual atau impor dari Excel/CSV.
+          </p>
+          <VCard
+            v-for="item in daftar"
+            v-else
+            :key="item.id"
+            variant="outlined"
+            class="mb-3"
+          >
+            <VCardText>
+              <div class="d-flex align-start justify-space-between gap-2">
+                <span class="font-weight-semibold">{{ item.nama_tempat }}</span>
+                <VChip
+                  :color="item.aktif ? 'success' : 'warning'"
+                  variant="tonal"
+                  size="x-small"
+                >
+                  {{ item.aktif ? 'Aktif' : 'Nonaktif' }}
+                </VChip>
+              </div>
+              <div class="text-caption text-medium-emphasis mt-2">
+                <div><strong>Alamat:</strong> {{ item.alamat || '-' }}</div>
+                <div><strong>Pejabat:</strong> {{ item.pejabat_nama || '-' }}</div>
+              </div>
+              <div class="d-flex justify-end mt-3 pt-2 border-top">
+                <AksiBaris
+                  :aksi-utama="aksiUtamaTujuan()"
+                  :aksi-menu="aksiMenuTujuan(item)"
+                  :nama-data="item.nama_tempat"
+                  dampak-hapus="Surat tugas, SPPD, dan laporan lama tetap menyimpan salinan tujuan ini."
+                  @aksi="kunci => jalankanAksiTujuan(item, kunci)"
+                />
+              </div>
+            </VCardText>
+          </VCard>
         </div>
 
         <div class="d-flex flex-wrap align-center justify-space-between gap-2 mt-4">

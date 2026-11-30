@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import AksiBaris from '@/components/AksiBaris.vue'
 import DialogEkspor from '@/components/DialogEkspor.vue'
 import PilihPegawaiTugas from '@/components/PilihPegawaiTugas.vue'
 import http from '@/services/api'
@@ -8,6 +9,7 @@ import { bukaUrl } from '@/utils/tauri'
 
 const hariIni = new Date().toISOString().slice(0, 10)
 const route = useRoute()
+const router = useRouter()
 
 const daftar = ref([])
 const daftarPegawai = ref([])
@@ -340,7 +342,6 @@ async function lihat(surat) {
 }
 
 async function hapus(surat) {
-  if (!window.confirm(`Hapus surat tugas ${surat.nomor_surat_tugas} beserta dokumen terkait?`)) return
   try {
     await http.delete(`/surat-tugas/${surat.id}`)
     pesanBerhasil.value = 'Surat tugas berhasil dihapus.'
@@ -348,6 +349,53 @@ async function hapus(surat) {
   } catch (gagal) {
     pesanError.value = gagal.pesan || 'Gagal menghapus surat tugas.'
   }
+}
+
+/*
+ * Pemetaan aksi baris. Aksi utama: Lihat, Ubah, Cetak.
+ * Menu: SPPD, Laporan, Ekspor, lalu Hapus (paling bawah).
+ */
+function aksiUtamaSurat(surat) {
+  return [
+    { kunci: 'lihat', ikon: 'bx-show', label: 'Lihat' },
+    {
+      kunci: 'ubah',
+      ikon: 'bx-edit',
+      label: 'Ubah',
+      nonaktif: surat.status === 'final',
+      ...(surat.status === 'final'
+        ? { alasanNonaktif: 'Surat final, kembalikan ke draf untuk mengubah' }
+        : {}),
+    },
+    { kunci: 'cetak', ikon: 'bx-printer', label: 'Cetak' },
+  ]
+}
+
+function aksiMenuSurat(surat) {
+  return [
+    {
+      kunci: 'sppd',
+      ikon: 'bx-refresh',
+      label: surat.jumlah_sppd ? 'Perbarui SPPD' : 'Buat SPPD',
+    },
+    {
+      kunci: 'laporan',
+      ikon: 'bx-file',
+      label: surat.jumlah_laporan ? 'Ubah Laporan' : 'Laporan',
+    },
+    { kunci: 'ekspor', ikon: 'bx-download', label: 'Ekspor' },
+    { kunci: 'hapus', ikon: 'bx-trash', label: 'Hapus', bahaya: true },
+  ]
+}
+
+function jalankanAksiSurat(surat, kunci) {
+  if (kunci === 'lihat') return lihat(surat)
+  if (kunci === 'ubah') return ubah(surat)
+  if (kunci === 'cetak') return cetakSurat(surat)
+  if (kunci === 'sppd') return buatSppd(surat, Boolean(surat.jumlah_sppd))
+  if (kunci === 'laporan') return router.push({ name: 'laporan', query: { surat: surat.id } })
+  if (kunci === 'ekspor') return bukaEkspor(surat)
+  if (kunci === 'hapus') return hapus(surat)
 }
 
 function cariUlang() {
@@ -538,103 +586,14 @@ onMounted(async () => {
                     {{ surat.status === 'final' ? 'Final' : 'Draf' }}
                   </VChip>
                 </td>
-                <td>
-                  <div class="d-flex flex-wrap justify-end gap-1">
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="primary"
-                      @click="lihat(surat)"
-                    >
-                      <VIcon
-                        icon="bx-show"
-                        size="16"
-                        class="me-1"
-                      />
-                      Lihat
-                    </VBtn>
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="primary"
-                      @click="ubah(surat)"
-                    >
-                      <VIcon
-                        icon="bx-edit"
-                        size="16"
-                        class="me-1"
-                      />
-                      Ubah
-                    </VBtn>
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="error"
-                      @click="hapus(surat)"
-                    >
-                      <VIcon
-                        icon="bx-trash"
-                        size="16"
-                        class="me-1"
-                      />
-                      Hapus
-                    </VBtn>
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="primary"
-                      class="font-weight-bold"
-                      @click="buatSppd(surat)"
-                    >
-                      <VIcon
-                        icon="bx-trip"
-                        size="16"
-                        class="me-1"
-                      />
-                      {{ surat.jumlah_sppd ? 'Perbarui SPPD' : 'Buat SPPD' }}
-                    </VBtn>
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="primary"
-                      :to="{ name: 'laporan', query: { surat: surat.id } }"
-                    >
-                      <VIcon
-                        icon="bx-detail"
-                        size="16"
-                        class="me-1"
-                      />
-                      {{ surat.jumlah_laporan ? 'Ubah Laporan' : 'Laporan' }}
-                    </VBtn>
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="primary"
-                      class="font-weight-bold"
-                      @click="cetakSurat(surat)"
-                    >
-                      <VIcon
-                        icon="bx-printer"
-                        size="16"
-                        class="me-1"
-                      />
-                      Cetak
-                    </VBtn>
-                    <VBtn
-                      size="small"
-                      variant="text"
-                      color="primary"
-                      class="font-weight-bold"
-                      @click="bukaEkspor(surat)"
-                    >
-                      <VIcon
-                        icon="bx-download"
-                        size="16"
-                        class="me-1"
-                      />
-                      Ekspor
-                    </VBtn>
-                  </div>
+                <td class="text-end">
+                  <AksiBaris
+                    :aksi-utama="aksiUtamaSurat(surat)"
+                    :aksi-menu="aksiMenuSurat(surat)"
+                    :nama-data="surat.nomor_surat_tugas"
+                    dampak-hapus="SPPD dan laporan terkait ikut terhapus."
+                    @aksi="kunci => jalankanAksiSurat(surat, kunci)"
+                  />
                 </td>
               </tr>
             </tbody>
@@ -690,79 +649,15 @@ onMounted(async () => {
                 {{ surat.jumlah_pegawai ?? surat.pegawai?.length ?? '-' }} orang
               </div>
 
-              <VRow>
-                <VCol cols="6">
-                  <VBtn
-                    block
-                    size="small"
-                    variant="tonal"
-                    @click="lihat(surat)"
-                  >
-                    Lihat
-                  </VBtn>
-                </VCol>
-                <VCol cols="6">
-                  <VBtn
-                    block
-                    size="small"
-                    variant="tonal"
-                    @click="ubah(surat)"
-                  >
-                    Ubah
-                  </VBtn>
-                </VCol>
-                <VCol cols="6">
-                  <VBtn
-                    block
-                    size="small"
-                    variant="tonal"
-                    @click="cetakSurat(surat)"
-                  >
-                    Cetak
-                  </VBtn>
-                </VCol>
-                <VCol cols="6">
-                  <VBtn
-                    block
-                    size="small"
-                    variant="tonal"
-                    @click="bukaEkspor(surat)"
-                  >
-                    Ekspor
-                  </VBtn>
-                </VCol>
-                <VCol cols="6">
-                  <VBtn
-                    block
-                    size="small"
-                    variant="tonal"
-                    :to="{ name: 'laporan', query: { surat: surat.id } }"
-                  >
-                    {{ surat.jumlah_laporan ? 'Ubah Laporan' : 'Laporan' }}
-                  </VBtn>
-                </VCol>
-                <VCol cols="12">
-                  <VBtn
-                    block
-                    size="small"
-                    color="primary"
-                    @click="buatSppd(surat)"
-                  >
-                    {{ surat.jumlah_sppd ? 'Perbarui SPPD' : 'Buat SPPD' }}
-                  </VBtn>
-                </VCol>
-                <VCol cols="12">
-                  <VBtn
-                    block
-                    size="small"
-                    variant="tonal"
-                    color="error"
-                    @click="hapus(surat)"
-                  >
-                    Hapus
-                  </VBtn>
-                </VCol>
-              </VRow>
+              <div class="d-flex justify-end mt-3 pt-2 border-top">
+                <AksiBaris
+                  :aksi-utama="aksiUtamaSurat(surat)"
+                  :aksi-menu="aksiMenuSurat(surat)"
+                  :nama-data="surat.nomor_surat_tugas"
+                  dampak-hapus="SPPD dan laporan terkait ikut terhapus."
+                  @aksi="kunci => jalankanAksiSurat(surat, kunci)"
+                />
+              </div>
             </VCardText>
           </VCard>
         </div>

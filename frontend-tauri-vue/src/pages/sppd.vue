@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import AksiBaris from '@/components/AksiBaris.vue';
 import DialogEkspor from '@/components/DialogEkspor.vue';
 import http from '@/services/api';
 import { muatSekolah, sekolah } from '@/stores/sekolah';
@@ -329,7 +330,6 @@ async function lihat(sppd) {
 }
 
 async function hapus(sppd) {
-    if (!window.confirm(`Hapus SPPD ${sppd.nomor_sppd}?`)) return;
     try {
         await http.delete(`/sppd/${sppd.id}`);
         pesanBerhasil.value = 'SPPD berhasil dihapus.';
@@ -337,6 +337,43 @@ async function hapus(sppd) {
     } catch (gagal) {
         pesanError.value = gagal.pesan || 'Gagal menghapus SPPD.';
     }
+}
+
+async function hitungUlang(sppd) {
+    pesanError.value = '';
+    try {
+        await http.post(`/surat-tugas/${sppd.surat_tugas_id}/buat-sppd`, { perbarui: true });
+        pesanBerhasil.value = 'Nilai SPPD dihitung ulang dari Surat Tugas.';
+        await muatDaftar();
+    } catch (gagal) {
+        pesanError.value = gagal.pesan || 'Gagal menghitung ulang SPPD.';
+    }
+}
+
+/* Aksi utama: Lihat, Ubah, Cetak. Menu: Ekspor, Hitung ulang, Hapus. */
+function aksiUtamaSppd(sppd) {
+    return [
+        { kunci: 'lihat', ikon: 'bx-show', label: 'Lihat' },
+        { kunci: 'ubah', ikon: 'bx-edit', label: 'Ubah' },
+        { kunci: 'cetak', ikon: 'bx-printer', label: 'Cetak' },
+    ];
+}
+
+function aksiMenuSppd() {
+    return [
+        { kunci: 'ekspor', ikon: 'bx-download', label: 'Ekspor' },
+        { kunci: 'hitung-ulang', ikon: 'bx-refresh', label: 'Hitung ulang' },
+        { kunci: 'hapus', ikon: 'bx-trash', label: 'Hapus', bahaya: true },
+    ];
+}
+
+function jalankanAksiSppd(sppd, kunci) {
+    if (kunci === 'lihat') return lihat(sppd);
+    if (kunci === 'ubah') return ubah(sppd);
+    if (kunci === 'cetak') return cetakSppd(sppd);
+    if (kunci === 'ekspor') return bukaEkspor(sppd);
+    if (kunci === 'hitung-ulang') return hitungUlang(sppd);
+    if (kunci === 'hapus') return hapus(sppd);
 }
 
 function bukaEkspor(sppd) {
@@ -480,14 +517,14 @@ onMounted(async () => {
                       <td class="text-caption">{{ sppd.tanggal_berangkat }} s/d {{ sppd.tanggal_kembali }}</td>
                       <td>{{ sppd.lama_perjalanan_hari }} hari</td>
                       <td>{{ sppd.jumlah_pengikut ?? sppd.pengikut?.length ?? 0 }}</td>
-                      <td>
-                        <div class="d-flex flex-wrap justify-end ga-1">
-                          <VBtn variant="text" size="small" color="primary" @click="lihat(sppd)">Lihat</VBtn>
-                          <VBtn variant="text" size="small" color="primary" @click="ubah(sppd)">Ubah</VBtn>
-                          <VBtn variant="text" size="small" color="primary" @click="cetakSppd(sppd)">Cetak</VBtn>
-                          <VBtn variant="text" size="small" color="primary" @click="bukaEkspor(sppd)">Ekspor</VBtn>
-                          <VBtn variant="text" size="small" color="error" @click="hapus(sppd)">Hapus</VBtn>
-                        </div>
+                      <td class="text-end">
+                        <AksiBaris
+                          :aksi-utama="aksiUtamaSppd(sppd)"
+                          :aksi-menu="aksiMenuSppd()"
+                          :nama-data="sppd.nomor_sppd"
+                          dampak-hapus="Pengikut dan rincian biaya pada SPPD ini ikut terhapus."
+                          @aksi="kunci => jalankanAksiSppd(sppd, kunci)"
+                        />
                       </td>
                     </tr>
                   </template>
@@ -515,23 +552,15 @@ onMounted(async () => {
                       <div><strong>Surat:</strong> {{ sppd.surat_tugas?.nomor_surat_tugas || '-' }}</div>
                       <div><strong>Perjalanan:</strong> {{ sppd.tanggal_berangkat }} s/d {{ sppd.tanggal_kembali }}</div>
                     </div>
-                    <VRow class="mt-2">
-                      <VCol cols="6">
-                        <VBtn block size="small" variant="tonal" @click="lihat(sppd)">Lihat</VBtn>
-                      </VCol>
-                      <VCol cols="6">
-                        <VBtn block size="small" variant="tonal" @click="ubah(sppd)">Ubah</VBtn>
-                      </VCol>
-                      <VCol cols="6">
-                        <VBtn block size="small" color="primary" @click="cetakSppd(sppd)">Cetak</VBtn>
-                      </VCol>
-                      <VCol cols="6">
-                        <VBtn block size="small" variant="tonal" @click="bukaEkspor(sppd)">Ekspor</VBtn>
-                      </VCol>
-                      <VCol cols="12">
-                        <VBtn block size="small" variant="tonal" color="error" @click="hapus(sppd)">Hapus</VBtn>
-                      </VCol>
-                    </VRow>
+                    <div class="d-flex justify-end mt-2 pt-2 border-top">
+                      <AksiBaris
+                        :aksi-utama="aksiUtamaSppd(sppd)"
+                        :aksi-menu="aksiMenuSppd()"
+                        :nama-data="sppd.nomor_sppd"
+                        dampak-hapus="Pengikut dan rincian biaya pada SPPD ini ikut terhapus."
+                        @aksi="kunci => jalankanAksiSppd(sppd, kunci)"
+                      />
+                    </div>
                   </VCardText>
                 </VCard>
               </template>

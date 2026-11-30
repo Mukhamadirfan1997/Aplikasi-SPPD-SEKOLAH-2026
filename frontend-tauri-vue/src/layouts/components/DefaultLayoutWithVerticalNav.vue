@@ -7,6 +7,7 @@ import Footer from '@/layouts/components/Footer.vue'
 import NavbarThemeSwitcher from '@/layouts/components/NavbarThemeSwitcher.vue'
 import UserProfile from '@/layouts/components/UserProfile.vue'
 import { sekolah } from '@/stores/sekolah'
+import logoSppd from '@images/sppd-logo.svg?url'
 
 const rute = useRoute()
 const judulHalaman = computed(() => rute.meta.judul || 'Beranda')
@@ -56,9 +57,11 @@ const diBeranda = computed(() => rute.name === 'beranda')
         to="/dashboard"
         class="app-logo app-title-wrapper logo-sppd"
       >
-        <span class="sppd-logo">
-          <VIcon icon="bx-file-blank" size="22" />
-        </span>
+        <img
+          class="logo-aplikasi"
+          :src="logoSppd"
+          alt="Logo SPPD Sekolah"
+        >
         <span class="d-flex flex-column">
           <span class="app-logo-title judul-aplikasi">SPPD Sekolah</span>
           <span class="app-logo-subtitle">
@@ -90,16 +93,11 @@ const diBeranda = computed(() => rute.name === 'beranda')
 </template>
 
 <style lang="scss" scoped>
-.sppd-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.logo-aplikasi {
+  display: block;
   inline-size: 2.25rem;
   block-size: 2.25rem;
   border-radius: 0.65rem;
-  background: rgb(var(--v-theme-primary));
-  box-shadow: 0 2px 8px rgba(var(--v-theme-primary), 0.28);
-  color: #fff;
 }
 
 // Aturan global Sneat memaksa .app-logo-title menjadi 28px lowercase.
@@ -114,6 +112,18 @@ const diBeranda = computed(() => rute.name === 'beranda')
     line-height: 1.35rem !important;
     text-transform: none !important;
     white-space: nowrap !important;
+
+    // Satu-satunya aksen emas di kop: penanda kecil, bukan tombol.
+    &::after {
+      background: rgb(var(--v-theme-aksen));
+      border-radius: 50%;
+      content: '';
+      display: inline-block;
+      inline-size: 6px;
+      block-size: 6px;
+      margin-inline-start: 6px;
+      vertical-align: middle;
+    }
   }
 
   .app-logo-subtitle {
