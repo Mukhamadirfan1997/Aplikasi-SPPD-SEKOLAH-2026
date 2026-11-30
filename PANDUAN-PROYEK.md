@@ -1037,6 +1037,7 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
 | U11 | Uji langsung Chrome headless | **LULUS** | 20 asersi DOM pada 6 layar + 7 asersi khusus Surat Tugas final, 0 galat JavaScript; skrip di `storage/app/uji/uji-ui.mjs` (berkas bantu, diabaikan git) |
 | U12 | Cetak printer F4, Word visual, dan LAN dua perangkat | **BELUM DIUJI** | Tidak ada printer F4, Word, atau perangkat kedua pada lingkungan ini (sama seperti Fase 9b) |
 | U13 | Pasang installer di laptop pengembangan | **LULUS** | `SPPD Sekolah_1.0.0_x64-setup.exe /S` keluar 0; `sppd-sekolah.exe` di `C:\Users\yudhi\AppData\Local\SPPD Sekolah` diperbarui; pintasan Start Menu dibuat; aplikasi dijalankan, server sampingan memakai port 8001, `GET /api/ping` dan `GET /app/index.html` keduanya 200; data lama tetap ada (1 sekolah, 12 pegawai, 2 surat tugas, 2 SPPD) |
+| U14 | Perbaikan halaman Pendaftaran Awal setelah pemasangan | **LULUS** | Sebab: `sppd_api_url` lama `http://127.0.0.1:8000/api` di localStorage WebView2 mengalahkan port sidecar 8001; server 8000 memakai database proyek yang kosong sehingga `GET /api/register/status` menjawab `tersedia:true`. localStorage WebView2 dibersihkan dengan aplikasi ditutup; setelah dibuka ulang, log server menampilkan `GET /api/register/status` di port 8001 yang menjawab `tersedia:false`, sehingga form kembali ke "Masuk"; akun `MUKHAMAD IRFAN` dan seluruh data terpasang tetap utuh |
 
 **Catatan perapian UI.**
 
@@ -1047,6 +1048,10 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
 - Pemasangan di laptop pengembangan memakai perintah
   `Start-Process "SPPD Sekolah_1.0.0_x64-setup.exe" -ArgumentList "/S" -Wait`. Data aplikasi tetap
   berada di `%APPDATA%\id.sch.sppd.sekolah\` dan tidak ditimpa oleh pemasangan ulang.
+- Alamat API disimpan di localStorage WebView2 sebagai `sppd_api_url`. Nilai lama lebih prioritas
+  daripada port yang diberikan Rust, jadi setelah port server berubah, hapus Local Storage WebView2
+  di `%LOCALAPPDATA%\id.sch.sppd.sekolah\EBWebView\Default\Local Storage\leveldb\` selagi aplikasi
+  ditutup, lalu buka aplikasi kembali agar alamat diambil dari `server.json`.
 
 ---
 
