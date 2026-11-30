@@ -5,12 +5,21 @@ const KUNCI_PENGGUNA = 'sppd_pengguna';
 const KUNCI_URL_API = 'sppd_api_url';
 
 /**
- * Alamat API diambil dari pengaturan lokal, lalu alamat runtime Tauri,
- * lalu .env, lalu relatif /api. Tidak ada alamat localhost yang ditanam.
+ * Alamat API diambil dari alamat runtime Tauri bila tersedia. Alamat localhost
+ * yang tersimpan diabaikan karena port server dapat berubah setelah pemasangan
+ * ulang; alamat LAN yang disimpan pengguna tetap dihormati. Tanpa runtime,
+ * alamat lokal dipakai, lalu .env, lalu relatif /api.
  */
 export function ambilUrlApi() {
     const runtime = typeof window !== 'undefined' ? window.__SPPD_API_URL__ : ''
-    return localStorage.getItem(KUNCI_URL_API) || runtime || import.meta.env.VITE_API_URL || '/api';
+    const tersimpan = typeof localStorage !== 'undefined' ? (localStorage.getItem(KUNCI_URL_API) || '') : ''
+    const alamatLokal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(tersimpan)
+
+    if (runtime) {
+        return alamatLokal ? runtime : tersimpan || runtime
+    }
+
+    return tersimpan || import.meta.env.VITE_API_URL || '/api';
 }
 
 /**
