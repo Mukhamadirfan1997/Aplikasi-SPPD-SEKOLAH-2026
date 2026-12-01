@@ -115,6 +115,7 @@
     .baris-belakang { margin: 2px 0; }
     .label-belakang { display: inline-block; width: 34mm; }
     .ruang-ttd-kecil { height: 14mm; }
+    .blok-ttd-tengah { text-align: center; }
     .blok-perhatian { font-size: 11pt; }
 
     /* Laporan */

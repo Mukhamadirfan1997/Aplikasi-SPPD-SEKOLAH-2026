@@ -70,10 +70,12 @@
                     Telah diperiksa dengan keterangan bahwa perjalanan tersebut di atas benar dilakukan
                     atas perintah dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.
                 </div>
-                <div class="baris-belakang" style="margin-left: 8mm; margin-top: 6px;">Pejabat yang memberi perintah</div>
-                <div class="ruang-ttd-kecil"></div>
-                <div class="baris-belakang" style="margin-left: 8mm;"><span class="nama-ttd">{{ $sekolah->kepala_sekolah_nama }}</span></div>
-                <div class="baris-belakang" style="margin-left: 8mm;">NIP. {{ $sekolah->kepala_sekolah_nip ?: '................................' }}</div>
+                <div class="blok-ttd-tengah">
+                    <div class="baris-belakang" style="margin-top: 6px;">Pejabat yang memberi perintah</div>
+                    <div class="ruang-ttd-kecil"></div>
+                    <div class="baris-belakang"><span class="nama-ttd">{{ $sekolah->kepala_sekolah_nama }}</span></div>
+                    <div class="baris-belakang">NIP. {{ $sekolah->kepala_sekolah_nip ?: '................................' }}</div>
+                </div>
             </td>
         </tr>
         <tr>

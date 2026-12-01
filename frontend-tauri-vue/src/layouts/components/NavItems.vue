@@ -60,7 +60,7 @@ import VerticalNavLink from '@layouts/components/VerticalNavLink.vue'
   />
   <VerticalNavLink
     :item="{
-      title: 'Pengaturan Sekolah',
+      title: 'Pengaturan',
       icon: 'bx-cog',
       to: '/pengaturan',
     }"

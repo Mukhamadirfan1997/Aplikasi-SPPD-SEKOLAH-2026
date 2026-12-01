@@ -145,12 +145,11 @@ onMounted(() => {
           class="text-start mb-4"
         >
           <p class="mb-2">
-            Server aplikasi tidak merespons. Penyebab yang sering terjadi: port 8000 dipakai
-            program lain, berkas database terkunci/rusak, folder data tidak dapat ditulisi, atau
-            disk penuh.
+            Aplikasi belum bisa menyiapkan data. Biasanya karena komputer masih sibuk, alamat 8000
+            sedang dipakai program lain, atau ruang penyimpanan hampir penuh.
           </p>
           <p class="mb-0">
-            <strong>Pesan teknis:</strong> {{ galat }}
+            <strong>Keterangan untuk pemeriksa:</strong> {{ galat }}
           </p>
         </VAlert>
 
@@ -158,7 +157,7 @@ onMounted(() => {
           v-if="alamat"
           class="text-caption text-medium-emphasis mb-4"
         >
-          Alamat server: <code>{{ alamat }}</code>
+          Alamat aplikasi: <code>{{ alamat }}</code>
         </p>
 
         <div class="d-flex flex-wrap justify-center gap-2">

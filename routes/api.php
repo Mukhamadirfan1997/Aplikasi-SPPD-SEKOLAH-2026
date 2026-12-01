@@ -32,6 +32,7 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:lo
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/ganti-password', [AuthController::class, 'gantiPassword']);
+    Route::put('/akun', [AuthController::class, 'perbaruiAkun']);
 
     Route::get('/pengaturan-sekolah', [SekolahSettingController::class, 'index']);
     Route::put('/pengaturan-sekolah', [SekolahSettingController::class, 'update']);

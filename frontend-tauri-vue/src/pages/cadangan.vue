@@ -87,7 +87,7 @@ async function cadangkan() {
         return
 
       const respon = await http.post('/backup', { folder })
-      pesanBerhasil.value = `Cadangan disimpan: ${respon.data.data.path}`
+      pesanBerhasil.value = `Cadangan berhasil disimpan di: ${respon.data.data.path}`
       await muatDaftar()
     }
     else {

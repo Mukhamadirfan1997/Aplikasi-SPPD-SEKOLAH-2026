@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GantiPasswordRequest;
 use App\Http\Requests\LoginRequest;
+use App\Http\Requests\PerbaruiAkunRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\SekolahSetting;
@@ -137,5 +138,19 @@ class AuthController extends Controller
         $user->update(['password' => $request->password]);
 
         return response()->json(['pesan' => 'Kata sandi berhasil diubah.']);
+    }
+
+    /**
+     * Perbarui nama dan nama pengguna akun yang sedang dipakai.
+     */
+    public function perbaruiAkun(PerbaruiAkunRequest $request): JsonResponse
+    {
+        $user = $request->user();
+        $user->update($request->only(['nama', 'username']));
+
+        return response()->json([
+            'pesan' => 'Akun berhasil diperbarui.',
+            'data' => ['pengguna' => new UserResource($user)],
+        ]);
     }
 }

@@ -286,7 +286,7 @@ onMounted(async () => {
         <VCardText>
           <VForm @submit.prevent="simpan">
             <div class="text-subtitle-2 font-weight-medium mb-2 mt-4">
-              Dari Surat Tugas (read-only) — butir I–III dan V
+              Terisi otomatis dari Surat Tugas (butir I–III dan V)
             </div>
             <VRow>
               <VCol
@@ -301,7 +301,7 @@ onMounted(async () => {
                     </div>
                     <VCheckbox
                       :model-value="pakaiOverride[kunci]"
-                      label="Ubah manual"
+                      label="Isi sendiri"
                       density="compact"
                       hide-details
                       @update:model-value="nilai => ubahOverride(kunci, nilai)"
@@ -314,7 +314,7 @@ onMounted(async () => {
                       prepend-icon="bx-reset"
                       @click="ubahOverride(kunci, false)"
                     >
-                      Kembali ke Surat Tugas
+                      Pakai lagi isian otomatis
                     </VBtn>
                   </div>
                   <div class="text-body-2 bg-grey-lighten-4 rounded pa-2 mt-2">
@@ -323,7 +323,7 @@ onMounted(async () => {
                   <VTextarea
                     v-if="pakaiOverride[kunci]"
                     v-model="form[kunci]"
-                    :label="`Isian manual ${labelTurunan[kunci][1]}`"
+                    :label="`Isian Anda: ${labelTurunan[kunci][1]}`"
                     :error-messages="pesanField(kunci)"
                     rows="2"
                     class="mt-2"
@@ -362,7 +362,7 @@ onMounted(async () => {
                 <VTextField
                   :model-value="sekolah.data?.kota_penandatanganan || ''"
                   label="Kota penandatanganan"
-                  hint="Diambil dari Pengaturan Sekolah."
+                  hint="Diambil dari menu Pengaturan."
                   persistent-hint
                   readonly
                 />

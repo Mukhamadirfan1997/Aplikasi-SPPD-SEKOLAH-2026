@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LaporanPerjalanan;
 use App\Models\Pegawai;
 use App\Models\SekolahSetting;
 use App\Models\Sppd;
@@ -310,6 +311,28 @@ class Fase9bTest extends TestCase
         $manual = $this->getJson("/api/surat-tugas/{$surat['id']}/laporan")->json('data');
         $this->assertSame('DASAR MANUAL', $manual['dasar_surat']);
         $this->assertTrue($manual['override']['dasar_surat']);
+    }
+
+    /** Uji salinan dasar surat lama yang nomornya tertinggal dibersihkan. */
+    public function test_migrasi_membersihkan_dasar_surat_dengan_nomor_lama(): void
+    {
+        $surat = $this->buatSuratDuaTujuan();
+
+        $laporan = LaporanPerjalanan::create([
+            'surat_tugas_id' => $surat['id'],
+            'dasar_surat' => 'Surat Tugas Nomor 421.3/ /2026 tanggal 18 April 2026',
+            'tanggal_laporan' => '2026-04-20',
+        ]);
+
+        $migrasi = require database_path('migrations/2026_11_30_000006_perbaiki_dasar_surat_nomor_lama.php');
+        $migrasi->up();
+        $migrasi->up();
+
+        $this->assertNull($laporan->fresh()->dasar_surat);
+
+        $data = $this->getJson("/api/surat-tugas/{$surat['id']}/laporan")->assertOk()->json('data');
+        $this->assertStringContainsString($surat['nomor'], $data['dasar_surat']);
+        $this->assertFalse($data['override']['dasar_surat']);
     }
 
     /** Uji impor Excel/CSV: valid masuk, ganda diperbarui, tanpa nama gagal. */

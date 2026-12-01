@@ -10,7 +10,7 @@ export const routes = [
       { path: 'surat-tugas', name: 'surat-tugas', meta: { judul: 'Surat Tugas' }, component: () => import('@/pages/surat-tugas.vue') },
       { path: 'sppd', name: 'sppd', meta: { judul: 'SPPD' }, component: () => import('@/pages/sppd.vue') },
       { path: 'laporan', name: 'laporan', meta: { judul: 'Laporan Perjalanan' }, component: () => import('@/pages/laporan.vue') },
-      { path: 'pengaturan', name: 'pengaturan', meta: { judul: 'Pengaturan Sekolah' }, component: () => import('@/pages/pengaturan.vue') },
+      { path: 'pengaturan', name: 'pengaturan', meta: { judul: 'Pengaturan' }, component: () => import('@/pages/pengaturan.vue') },
       { path: 'cadangan', name: 'cadangan', meta: { judul: 'Cadangan Data' }, component: () => import('@/pages/cadangan.vue') },
     ],
   },

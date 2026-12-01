@@ -343,10 +343,10 @@ async function hitungUlang(sppd) {
     pesanError.value = '';
     try {
         await http.post(`/surat-tugas/${sppd.surat_tugas_id}/buat-sppd`, { perbarui: true });
-        pesanBerhasil.value = 'Nilai SPPD dihitung ulang dari Surat Tugas.';
+        pesanBerhasil.value = 'Data SPPD disegarkan dari Surat Tugas.';
         await muatDaftar();
     } catch (gagal) {
-        pesanError.value = gagal.pesan || 'Gagal menghitung ulang SPPD.';
+        pesanError.value = gagal.pesan || 'Gagal menyegarkan data SPPD.';
     }
 }
 
@@ -594,8 +594,8 @@ onMounted(async () => {
           </VAlert>
 
           <VAlert color="info" variant="tonal" density="compact" prepend-icon="bx-info-circle" class="mb-4">
-            Nilai bertanda <strong>turunan</strong> diambil dari Surat Tugas. Isi kolom override hanya bila
-            SPPD ini perlu berbeda; kosongkan untuk mengikuti Surat Tugas.
+            Isian yang bertanda "dari Surat Tugas" terisi otomatis. Biarkan kosong bila ingin mengikuti
+            Surat Tugas; isi manual hanya bila SPPD ini memang berbeda.
           </VAlert>
 
           <VRow>
@@ -625,7 +625,7 @@ onMounted(async () => {
             <VCol cols="12">
               <div class="border rounded pa-3">
                 <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-1">
-                  <div class="text-subtitle-2 font-weight-medium">Dari Surat Tugas (read-only)</div>
+                  <div class="text-subtitle-2 font-weight-medium">Dari Surat Tugas (terisi otomatis)</div>
                   <VBtn
                     size="x-small"
                     variant="text"
@@ -646,12 +646,12 @@ onMounted(async () => {
                   Belum ada pegawai pada tujuan ini.
                 </p>
                 <div class="text-caption text-medium-emphasis mt-2">
-                  <strong>Tempat tujuan turunan:</strong> {{ turunan.tempat_tujuan || '-' }} ·
+                  <strong>Tempat tujuan:</strong> {{ turunan.tempat_tujuan || '-' }} ·
                   <strong>Pejabat tujuan:</strong> {{ turunan.pejabat_nama || '-' }}
                   <span v-if="turunan.pejabat_nip"> (NIP. {{ turunan.pejabat_nip }})</span>
                 </div>
                 <div class="text-caption text-medium-emphasis">
-                  <strong>Lama perjalanan turunan:</strong> {{ turunan.lama_perjalanan_teks }}
+                  <strong>Lama perjalanan:</strong> {{ turunan.lama_perjalanan_teks }}
                 </div>
               </div>
             </VCol>
@@ -680,14 +680,14 @@ onMounted(async () => {
 
             <VCol cols="12">
               <div class="d-flex flex-wrap align-center justify-space-between gap-2">
-                <h3 class="text-subtitle-2 font-weight-medium mb-2">Override nilai turunan (opsional)</h3>
+                <h3 class="text-subtitle-2 font-weight-medium mb-2">Isian khusus SPPD ini (opsional)</h3>
                 <VBtn
                   size="x-small"
                   variant="tonal"
                   prepend-icon="bx-reset"
                   @click="kembaliKeSuratTugas"
                 >
-                  Kembali ke nilai Surat Tugas/otomatis
+                  Kembali ke isian otomatis
                 </VBtn>
               </div>
             </VCol>

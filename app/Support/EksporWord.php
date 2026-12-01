@@ -439,11 +439,15 @@ class EksporWord
             'V Tiba kembali di : '.$t['tempat_berangkat'].' (tempat kedudukan)',
             'Pada tanggal : '.Terbilang::tanggal($t['tanggal_kembali']),
             'Telah diperiksa dengan keterangan bahwa perjalanan tersebut di atas benar dilakukan atas perintah dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.',
+        ]));
+
+        // Tanda tangan pejabat berada di tengah halaman, baik di cetak maupun di Word.
+        $this->tulisBeberapaBaris($sel, implode("\n", [
             'Pejabat yang memberi perintah',
             '',
             $this->sekolah->kepala_sekolah_nama,
             'NIP. '.($this->sekolah->kepala_sekolah_nip ?: '................................'),
-        ]));
+        ]), [], ['alignment' => 'center']);
 
         $tabel->addRow();
         $sel = $tabel->addCell(Converter::cmToTwip(18), ['gridSpan' => 2]);

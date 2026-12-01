@@ -5,7 +5,7 @@ import { auth, keluar } from '@/stores/auth'
 
 const router = useRouter()
 const nama = computed(() => auth.pengguna?.nama || 'Pengguna')
-const username = computed(() => auth.pengguna?.username || 'admin')
+const username = computed(() => auth.pengguna?.username || '')
 const inisial = computed(() => nama.value.trim().charAt(0).toUpperCase())
 
 async function keluarAplikasi() {
@@ -67,7 +67,7 @@ async function keluarAplikasi() {
                 size="22"
               />
             </template>
-            <VListItemTitle>Pengaturan Sekolah</VListItemTitle>
+            <VListItemTitle>Pengaturan &amp; akun</VListItemTitle>
           </VListItem>
 
           <VDivider class="my-2" />

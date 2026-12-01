@@ -26,13 +26,13 @@ const tautanCepat = [
   },
   {
     judul: 'Laporan Perjalanan',
-    keterangan: 'Isi laporan dinas sesuai format acuan sekolah.',
+    keterangan: 'Tulis hasil perjalanan setelah kembali dari tugas.',
     ikon: 'bx-detail',
     nama: 'laporan',
   },
   {
-    judul: 'Pengaturan Sekolah',
-    keterangan: 'Lengkapi kop surat, logo, penandatangan, dan kata sandi.',
+    judul: 'Pengaturan',
+    keterangan: 'Ubah data sekolah, akun, kata sandi, dan alamat akses.',
     ikon: 'bx-cog',
     nama: 'pengaturan',
   },
@@ -88,12 +88,12 @@ onMounted(muatRingkasan)
       class="mb-6"
     >
       <VCardText class="pa-5 pa-sm-6">
-        <p class="mb-1 teks-atas">Selamat datang,</p>
+        <p class="mb-1 teks-atas">Halo,</p>
         <h1 class="text-h5 text-sm-h4 font-weight-bold text-wrap teks-utama">
           {{ auth.pengguna?.nama || 'Pengguna' }}
         </h1>
         <p class="mt-2 mb-0 teks-pendukung">
-          {{ sekolah.data?.nama_sekolah || 'Nama sekolah belum diisi.' }}
+          {{ sekolah.data?.nama_sekolah || 'Nama sekolah belum diisi. Lengkapi di menu Pengaturan.' }}
         </p>
       </VCardText>
     </VCard>

@@ -1,8 +1,11 @@
 # Panduan Pengguna SPPD Sekolah
 
 Panduan ini untuk **staf tata usaha (TU) sekolah** yang memakai aplikasi SPPD Sekolah sehari-hari.
-Semua data disimpan di komputer yang menjalankan aplikasi, bukan di internet. Bacalah bagian
-**Pertama kali** dan **Cetak** terlebih dahulu.
+Semua data disimpan di komputer yang menjalankan aplikasi, bukan di internet.
+
+Baru memakai aplikasi? Baca bagian **Pertama kali** dan **Cetak** terlebih dahulu. Kalau sudah terbiasa,
+langsung saja ke **Alur singkat harian** di akhir panduan. Setiap langkah memakai kata yang sama dengan
+tombol dan label yang Anda lihat di layar.
 
 > **Penting:** aplikasi ini hanya memiliki **satu akun**. Simpan nama pengguna dan kata sandi di tempat
 > aman. Siapa pun yang bisa membuka aplikasi atau alamat LAN dapat melihat data sekolah.
@@ -13,7 +16,8 @@ Semua data disimpan di komputer yang menjalankan aplikasi, bukan di internet. Ba
 
 1. Buka **SPPD Sekolah** dari menu Start atau ikon di desktop.
 2. Tunggu layar **"Menyiapkan aplikasi..."** sampai halaman masuk muncul. Biasanya 5–15 detik.
-3. Jangan menutup jendela selama proses menyiapkan berjalan.
+3. Jangan menutup jendela selama proses menyiapkan berjalan. Jendela hitam/CMD **tidak boleh** muncul;
+   bila tetap muncul, beri tahu pembuat aplikasi kapan tepatnya kemunculannya.
 4. Untuk mematikan, tutup jendela aplikasi seperti biasa. Server kecil di dalam aplikasi ikut berhenti.
    Data yang sudah disimpan tidak hilang.
 
@@ -30,12 +34,13 @@ Saat aplikasi baru dipasang dan belum ada akun, halaman masuk menampilkan tulisa
 
 > **Daftarkan akun sekarang di komputer ini.**
 
-Isi formulir **Pendaftaran Awal Aplikasi**:
+Isi formulir **Buat akun pertama**:
 
-1. **Akun aplikasi** — nama akun, nama pengguna (username), dan kata sandi minimal 8 karakter.
-2. **Data sekolah** — nama pemda, nama dinas, nama sekolah, alamat, kecamatan, kabupaten,
-   nama kepala sekolah, dan NIP kepala sekolah.
-3. Klik tombol pendaftaran. Setelah berhasil, Anda langsung masuk ke Beranda.
+1. **Data akun** — **Nama akun**, **Nama pengguna**, **Kata sandi** (minimal 8 karakter), dan
+   **Ulangi kata sandi**.
+2. **Data sekolah** — **Nama pemda**, **Nama dinas**, **Nama sekolah**, **Alamat sekolah**,
+   kecamatan, kabupaten, nama kepala sekolah, dan NIP kepala sekolah.
+3. Klik **Daftar & masuk**. Setelah berhasil, Anda langsung masuk ke Beranda.
 
 Pendaftaran hanya bisa dilakukan **sekali**. Setelah akun pertama ada, formulir pendaftaran ditutup
 dan hanya formulir masuk yang tampil. Bila ada orang lain di jaringan sekolah membuka halaman yang
@@ -48,6 +53,20 @@ dipasang.
 - Bila lupa kata sandi: belum ada tombol "lupa kata sandi". Gunakan cadangan data yang kata sandinya
   diketahui, atau hubungi pembuat aplikasi. Jangan menghapus data secara sembarangan.
 - Untuk keluar, klik nama akun di kanan atas, lalu pilih **Keluar**.
+
+### 2.3 Mengubah nama dan nama pengguna
+
+1. Buka menu **Pengaturan**, lalu cari kartu **Akun Anda**.
+2. Perbaiki **Nama** bila nama yang tampil di kanan atas kurang jelas.
+3. Perbaiki **Nama pengguna** bila ingin nama masuk yang lain. Nama pengguna baru dipakai pada langkah
+   masuk berikutnya.
+4. Klik **Simpan Perubahan**.
+5. Kata sandi **tidak** diubah di sini. Untuk kata sandi, pakai kartu **Kata sandi** di halaman yang sama,
+   lalu klik **Simpan kata sandi**.
+
+Gunakan nama pengguna yang mudah Anda ingat, misalnya `ops.sekolah`. Nama pengguna boleh memakai spasi
+(seperti akun yang sudah ada), tetapi sebaiknya tetap konsisten. Jangan memakai kata sandi sebagai nama
+pengguna.
 
 ---
 
@@ -62,7 +81,7 @@ Menu di sisi kiri:
 | **Surat Tugas** | Membuat surat tugas, memilih pegawai, mencetak, dan mengekspor. |
 | **SPPD** | Melihat dan mengubah SPPD yang dibuat dari surat tugas. |
 | **Laporan** | Mengisi laporan perjalanan dinas. |
-| **Pengaturan Sekolah** | Identitas sekolah, pejabat, logo/stempel, dan alamat LAN. |
+| **Pengaturan** | Data sekolah, akun, kata sandi, logo/stempel, dan alamat akses. |
 | **Cadangan Data** | Membuat dan memulihkan cadangan `.zip`. |
 
 Pada layar kecil (laptop sempit atau ponsel), menu dibuka lewat tombol garis tiga di kiri atas.
@@ -71,21 +90,22 @@ Pada layar kecil (laptop sempit atau ponsel), menu dibuka lewat tombol garis tig
 
 ## 4. Mengatur data sekolah
 
-Buka **Pengaturan Sekolah**. Isi atau periksa:
+Buka menu **Pengaturan**. Isi atau periksa:
 
-- **Identitas**: nama pemda, dinas, sekolah, alamat, email, telepon, kecamatan, kabupaten.
-- **Pejabat**: nama dan NIP kepala sekolah, nama dan NIP bendahara.
-- **Tempat dan tanggal**: kota penandatanganan, tempat dokumen dikeluarkan.
-- **Teks default**: tembusan surat tugas dan teks perhatian pada SPPD.
+- **Identitas sekolah**: **Nama kabupaten/kota**, **Nama dinas pendidikan**, **Nama sekolah**,
+  **Alamat**, **Email**, **Telepon**, **Kecamatan**, dan **Kabupaten**. Di kartu yang sama ada nama
+  dan NIP kepala sekolah serta nama dan NIP bendahara.
+- **Tempat dokumen**: **Kota penandatanganan** dan **Tempat SPPD dikeluarkan**.
+- **Teks yang dipakai berulang**: **Tembusan** dan **Catatan perhatian di SPPD**.
 - **Logo dan stempel**: unggah gambar PNG. Logo tampil di kop surat; stempel tampil di blok tanda tangan
   bila opsi stempel diaktifkan.
-- **Opsi tampilan cetak**:
-  - **Stempel**, **paraf**, **kode nomor**, dan **lembar ke** bersifat **opsional** dan **default mati**.
+- **Yang ditampilkan di dokumen**:
+  - **Stempel**, **paraf**, **nomor lembar**, dan **kode nomor** bersifat **opsional** dan **default mati**.
     Biarkan mati bila dinas tidak mewajibkan. Bila diaktifkan, isiannya muncul di dokumen; bila mati,
     tempatnya tetap ada untuk diisi tangan.
   - Opsi gaji pokok dan tingkat biaya juga opsional.
 
-Klik **Simpan** setelah mengubah pengaturan. Periksa hasilnya lewat **Cetak** pada salah satu surat.
+Klik **Simpan data sekolah** setelah mengubah pengaturan. Periksa hasilnya lewat **Cetak** pada salah satu surat.
 
 ---
 
@@ -185,7 +205,8 @@ tidak dipakai.
 1. Buka menu **Laporan**, atau klik **Laporan / Ubah Laporan** pada baris surat tugas.
 2. Pilih surat tugas bila belum terpilih.
 3. Beberapa isian terisi otomatis: dasar surat, maksud/tujuan, waktu pelaksanaan, dan daerah tujuan.
-   Periksa dan lengkapi bagian:
+   Bila ingin menulis sendiri, centang **Isi sendiri**. Untuk kembali ke isian otomatis, klik
+   **Pakai lagi isian otomatis**. Periksa dan lengkapi bagian:
    - hadir dalam pertemuan;
    - petunjuk/arahan;
    - masalah/temuan;
@@ -227,6 +248,8 @@ folder dan nama berkas.
 ### 9.3 Memeriksa hasil
 
 - Halaman pertama setiap dokumen memuat kop sekolah.
+- Pada halaman belakang SPPD, blok **Pejabat yang memberi perintah** dan nama pejabat berada di tengah.
+- Pada halaman Laporan, **DASAR SURAT DARI** memuat nomor surat lengkap, termasuk angka urutan surat.
 - Surat tugas dengan banyak pegawai dapat memakai lebih dari satu halaman; halaman terakhir memuat
   tanda tangan dan tembusan.
 - Tidak boleh ada halaman kosong di akhir dokumen. Bila ada, pastikan tidak memilih dokumen yang kosong
@@ -242,9 +265,13 @@ folder dan nama berkas.
 3. Pilih format:
    - **PDF** — siap dicetak, ukuran F4 215 × 330 mm;
    - **Word (.docx)** — masih bisa diedit di Microsoft Word.
-4. Klik tombol ekspor. Berkas masuk ke folder **Unduhan** browser/aplikasi.
-5. Nama berkas dibuat otomatis dari jenis dokumen, maksud kegiatan, dan tanggal. Karakter khusus
-   (`/`, `?`, `*`, tanda kutip, dan sebagainya) dibersihkan agar aman disimpan di Windows.
+4. Klik tombol ekspor. Aplikasi menampilkan jendela **Simpan berkas**. Pilih folder, periksa nama berkas,
+   lalu klik **Simpan**. Berkas baru ditulis setelah Anda menekan **Simpan**.
+5. Bila Anda menekan **Batal** atau `ESC`, tidak ada berkas yang dibuat dan tidak muncul pesan "berhasil".
+   Ini normal, bukan kesalahan.
+6. Nama berkas sudah diisi otomatis dari jenis dokumen, maksud kegiatan, dan tanggal. Karakter khusus
+   (`/`, `?`, `*`, tanda kutip, dan sebagainya) dibersihkan agar aman disimpan di Windows. Anda boleh
+   mengganti nama tersebut di jendela **Simpan berkas**.
 
 PDF dan Word memakai tata letak yang sama dengan pratinjau cetak. Jumlah halaman PDF mengikuti isi
 dokumen; bila memilih ketiga dokumen, semuanya digabung dalam satu berkas.
@@ -304,8 +331,8 @@ Komputer yang menjalankan aplikasi menjadi **host**. Perangkat lain (laptop/HP) 
 browser di jaringan yang sama.
 
 1. Di komputer host, buka aplikasi dan biarkan tetap berjalan.
-2. Buka **Pengaturan Sekolah**, cari bagian **Alamat API & akses LAN**. Catat alamat seperti
-   `http://192.168.1.116:8000`.
+2. Buka menu **Pengaturan**, cari kartu **Buka dari laptop atau HP lain**. Catat alamat yang tampil,
+   misalnya `http://192.168.1.116:8000`.
 3. Pastikan perangkat lain terhubung ke Wi-Fi/jaringan yang sama.
 4. Bila Windows Firewall bertanya saat aplikasi pertama dijalankan, centang **Jaringan privat** dan
    klik **Izinkan**.
@@ -323,13 +350,15 @@ alamat terbaru selalu tampil di Pengaturan.
 
 | Gejala | Yang perlu diperiksa |
 |---|---|
-| Layar "Server belum siap" terus muncul | Tunggu beberapa detik, klik **Coba lagi**. Bila tetap gagal, buka folder log dan periksa `server.log`. Pastikan tidak ada aplikasi lain yang memakai port 8000. |
+| Pesan "Aplikasi belum siap" terus muncul | Tunggu beberapa detik, klik **Coba lagi**. Bila tetap gagal, buka folder log dan periksa `server.log`. Pastikan tidak ada aplikasi lain yang memakai alamat 8000. |
 | Alamat LAN tidak bisa dibuka dari HP | Host harus menyala dan aplikasi terbuka; perangkat harus di jaringan yang sama; firewall mengizinkan jaringan privat; gunakan alamat/port terbaru dari Pengaturan. |
 | Pratinjau cetak kosong | Tunggu sampai dokumen selesai dimuat, lalu klik **Cetak** lagi. Pastikan surat memiliki pegawai dan dokumen yang dipilih memang sudah dibuat. |
 | Dialog cetak tidak muncul | Klik tombol **Cetak** di toolbar pratinjau. Bila jendela pratinjau tertutup, ulangi dari daftar surat. |
 | Hasil cetak terpotong | Pilih kertas Folio/F4 215 × 330 mm dan skala 100%; jangan A4 dengan "fit". |
 | Muncul tanggal/judul halaman di hasil cetak | Hilangkan centang **Headers and footers** di dialog cetak. |
-| PDF/Word tidak masuk folder Unduhan | Periksa izin folder Unduhan dan ruang disk; ulangi ekspor. |
+| PDF/Word tidak muncul di folder pilihan | Pastikan Anda menekan **Simpan**, bukan **Batal**, di jendela **Simpan berkas**. Periksa ruang disk dan izin folder. |
+| Jendela CMD berkedip saat aplikasi dibuka | Gunakan installer terbaru. Versi terbaru sudah menyembunyikan jendela konsol. Bila masih muncul, catat waktunya dan laporkan. |
+| Nomor surat di halaman Laporan tidak lengkap | Buka aplikasi sekali sampai selesai: versi terbaru membersihkan salinan nomor lama otomatis. Bila masih kurang, periksa nomor di menu **Surat Tugas**. |
 | SmartScreen memblokir installer | Klik **More info → Run anyway** hanya untuk berkas yang dipercaya. |
 | Data hilang atau aplikasi rusak | Pulihkan cadangan terakhir lewat **Cadangan Data → Pulihkan**. |
 

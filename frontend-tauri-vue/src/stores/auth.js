@@ -69,3 +69,11 @@ export async function gantiPassword(data) {
     const respon = await http.post('/ganti-password', data);
     return respon.data;
 }
+
+/** Perbarui nama dan nama pengguna, lalu sesuaikan data yang tersimpan di perangkat. */
+export async function perbaruiAkun(data) {
+    const respon = await http.put('/akun', data);
+    auth.pengguna = respon.data.data.pengguna;
+    localStorage.setItem(KUNCI_PENGGUNA, JSON.stringify(auth.pengguna));
+    return respon.data;
+}

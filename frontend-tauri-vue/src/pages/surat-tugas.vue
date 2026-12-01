@@ -269,7 +269,7 @@ async function simpan() {
       const respon = await http.put(`/surat-tugas/${suratDipilih.value.id}`, data)
       pesanBerhasil.value = 'Surat tugas berhasil diperbarui.'
       if ((respon.data.peringatan || []).includes('SPPD/Laporan ikut berubah.')) {
-        pesanBerhasil.value += ' SPPD/Laporan ikut berubah.'
+        pesanBerhasil.value += ' SPPD dan laporan juga ikut disegarkan.'
       }
       if (respon.data.info?.sppd_tanpa_pegawai?.length) {
         pesanError.value = 'Ada SPPD yang tidak lagi memiliki pegawai. Silakan periksa dan hapus bila tidak diperlukan.'
@@ -292,14 +292,14 @@ async function buatSppd(surat, perbarui = false) {
   pesanError.value = ''
   const sudahAda = (surat.jumlah_sppd || 0) > 0
 
-  if (sudahAda && !perbarui && !window.confirm('SPPD untuk surat tugas ini sudah ada. Perbarui datanya?')) {
+  if (sudahAda && !perbarui && !window.confirm('SPPD untuk surat ini sudah ada. Perbarui datanya sekarang?')) {
     return
   }
 
   try {
     const respon = await http.post(`/surat-tugas/${surat.id}/buat-sppd`, { perbarui: perbarui || sudahAda })
     const ringkasan = respon.data.data
-    pesanBerhasil.value = `${respon.data.pesan} ${ringkasan.dibuat} dibuat, ${ringkasan.diperbarui} diperbarui`
+    pesanBerhasil.value = `${respon.data.pesan} ${ringkasan.dibuat} SPPD dibuat, ${ringkasan.diperbarui} diperbarui`
       + ` (${ringkasan.jumlah_sppd ?? 1} SPPD untuk ${ringkasan.jumlah_pegawai} pegawai).`
     await muatDaftar()
   } catch (gagal) {
@@ -364,7 +364,7 @@ function aksiUtamaSurat(surat) {
       label: 'Ubah',
       nonaktif: surat.status === 'final',
       ...(surat.status === 'final'
-        ? { alasanNonaktif: 'Surat final, kembalikan ke draf untuk mengubah' }
+        ? { alasanNonaktif: 'Surat sudah final. Centang "Kembalikan ke draf" bila ingin mengubah.' }
         : {}),
     },
     { kunci: 'cetak', ikon: 'bx-printer', label: 'Cetak' },
@@ -884,7 +884,7 @@ onMounted(async () => {
                     v-else
                     class="text-caption text-medium-emphasis"
                   >
-                    Terhubung ke master Tempat Tujuan.
+                    Terhubung ke daftar Tempat Tujuan.
                   </span>
                 </VCol>
                 <VCol cols="12" sm="4">

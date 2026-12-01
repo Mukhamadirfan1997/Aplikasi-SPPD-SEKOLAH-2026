@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import http, { ambilUrlApi, aturUrlApi } from '@/services/api'
-import { gantiPassword } from '@/stores/auth'
+import { auth, gantiPassword, perbaruiAkun } from '@/stores/auth'
 import { muatSekolah, sekolah, simpanSekolah, urlGambar } from '@/stores/sekolah'
 
 const form = reactive({
@@ -28,13 +28,16 @@ const form = reactive({
   tampilkan_tingkat_biaya: false,
 })
 
+const akun = reactive({ nama: '', username: '' })
 const sandi = reactive({ password_lama: '', password: '', password_confirmation: '' })
 const alamatApi = ref(ambilUrlApi())
 const sedangMenyimpan = ref(false)
 const pesanBerhasil = ref('')
 const pesanError = ref('')
 const kesalahan = ref({})
+const kesalahanAkun = ref({})
 const kesalahanSandi = ref({})
+const sedangMenyimpanAkun = ref(false)
 const infoServer = ref(null)
 const pesanSalin = ref('')
 
@@ -44,8 +47,8 @@ const alamatLain = computed(() =>
 )
 
 const fieldTeks = [
-  { key: 'nama_pemda', label: 'Nama pemda' },
-  { key: 'nama_dinas', label: 'Nama dinas' },
+  { key: 'nama_pemda', label: 'Nama kabupaten/kota' },
+  { key: 'nama_dinas', label: 'Nama dinas pendidikan' },
   { key: 'nama_sekolah', label: 'Nama sekolah' },
   { key: 'alamat', label: 'Alamat' },
   { key: 'email', label: 'Email', jenis: 'email' },
@@ -53,21 +56,21 @@ const fieldTeks = [
   { key: 'kecamatan', label: 'Kecamatan' },
   { key: 'kabupaten', label: 'Kabupaten' },
   { key: 'kota_penandatanganan', label: 'Kota penandatanganan' },
-  { key: 'tempat_dikeluarkan', label: 'Tempat dikeluarkan SPPD' },
+  { key: 'tempat_dikeluarkan', label: 'Tempat SPPD dikeluarkan' },
   { key: 'kepala_sekolah_nama', label: 'Nama kepala sekolah' },
   { key: 'kepala_sekolah_nip', label: 'NIP kepala sekolah' },
   { key: 'bendahara_nama', label: 'Nama bendahara' },
   { key: 'bendahara_nip', label: 'NIP bendahara' },
   { key: 'tembusan_default', label: 'Tembusan', area: true },
-  { key: 'teks_perhatian_sppd', label: 'Teks PERHATIAN SPPD', area: true },
+  { key: 'teks_perhatian_sppd', label: 'Catatan perhatian di SPPD', area: true },
 ]
 
 const pilihanTampilan = [
   { key: 'tampilkan_stempel', label: 'Tampilkan stempel' },
   { key: 'tampilkan_paraf', label: 'Tampilkan paraf' },
-  { key: 'tampilkan_lembar_kode', label: 'Tampilkan lembar dan kode nomor' },
-  { key: 'tampilkan_gaji_pokok', label: 'Tampilkan gaji pokok' },
-  { key: 'tampilkan_tingkat_biaya', label: 'Tampilkan tingkat biaya' },
+  { key: 'tampilkan_lembar_kode', label: 'Tampilkan nomor lembar dan kode' },
+  { key: 'tampilkan_gaji_pokok', label: 'Tampilkan gaji pokok di SPPD' },
+  { key: 'tampilkan_tingkat_biaya', label: 'Tampilkan tingkat biaya di SPPD' },
 ]
 
 function isiForm(data) {
@@ -81,6 +84,28 @@ function pesanField(kunci) {
   return kesalahan.value[kunci]?.[0] || ''
 }
 
+function isiAkun() {
+  akun.nama = auth.pengguna?.nama || ''
+  akun.username = auth.pengguna?.username || ''
+}
+
+async function simpanAkun() {
+  sedangMenyimpanAkun.value = true
+  pesanError.value = ''
+  pesanBerhasil.value = ''
+  kesalahanAkun.value = {}
+  try {
+    const respon = await perbaruiAkun({ ...akun })
+    isiAkun()
+    pesanBerhasil.value = respon.pesan
+  } catch (gagal) {
+    kesalahanAkun.value = gagal.kesalahan || {}
+    pesanError.value = gagal.pesan || 'Gagal menyimpan akun.'
+  } finally {
+    sedangMenyimpanAkun.value = false
+  }
+}
+
 async function simpan() {
   sedangMenyimpan.value = true
   pesanError.value = ''
@@ -89,10 +114,10 @@ async function simpan() {
   try {
     const data = await simpanSekolah({ ...form })
     isiForm(data)
-    pesanBerhasil.value = 'Pengaturan sekolah berhasil disimpan.'
+    pesanBerhasil.value = 'Data sekolah berhasil disimpan.'
   } catch (gagal) {
     kesalahan.value = gagal.kesalahan || {}
-    pesanError.value = gagal.pesan || 'Gagal menyimpan pengaturan.'
+    pesanError.value = gagal.pesan || 'Gagal menyimpan data sekolah.'
   } finally {
     sedangMenyimpan.value = false
   }
@@ -135,7 +160,7 @@ async function simpanSandi() {
 
 function simpanAlamat() {
   aturUrlApi(alamatApi.value)
-  pesanBerhasil.value = 'Alamat API disimpan. Muat ulang aplikasi untuk memakainya.'
+  pesanBerhasil.value = 'Alamat disimpan. Tutup dan buka kembali aplikasi agar berlaku.'
 }
 
 async function salinAlamat(teks) {
@@ -150,10 +175,12 @@ async function salinAlamat(teks) {
 }
 
 onMounted(async () => {
+  isiAkun()
+
   try {
     isiForm(await muatSekolah())
   } catch (gagal) {
-    pesanError.value = gagal.pesan || 'Gagal memuat pengaturan sekolah.'
+    pesanError.value = gagal.pesan || 'Gagal memuat data sekolah.'
   }
 
   try {
@@ -169,9 +196,9 @@ onMounted(async () => {
   <div>
     <!-- Judul halaman -->
     <div class="mb-5">
-      <h1 class="text-h5 font-weight-bold">Pengaturan Sekolah</h1>
+      <h1 class="text-h5 font-weight-bold">Pengaturan</h1>
       <p class="text-body-2 text-medium-emphasis mb-0">
-        Data ini dipakai pada kop surat, SPPD, dan laporan.
+        Atur identitas sekolah, akun Anda, dan cara membuka aplikasi dari perangkat lain.
       </p>
     </div>
 
@@ -195,11 +222,63 @@ onMounted(async () => {
       {{ pesanError }}
     </VAlert>
 
+    <!-- Akun yang sedang dipakai -->
+    <VCard class="mb-5">
+      <VCardText>
+        <h2 class="text-base font-weight-bold mb-1">Akun Anda</h2>
+        <p class="text-body-2 text-medium-emphasis mb-4">
+          Nama yang tampil di layar dan nama yang Anda ketik saat masuk dapat diubah di sini.
+          Kata sandi diubah terpisah di bawah.
+        </p>
+        <VForm @submit.prevent="simpanAkun">
+          <VRow>
+            <VCol
+              cols="12"
+              sm="6"
+            >
+              <VTextField
+                v-model="akun.nama"
+                label="Nama"
+                :error-messages="kesalahanAkun.nama || []"
+                hint="Nama yang tampil di pojok kanan atas."
+                persistent-hint
+              />
+            </VCol>
+            <VCol
+              cols="12"
+              sm="6"
+            >
+              <VTextField
+                v-model="akun.username"
+                label="Nama pengguna"
+                :error-messages="kesalahanAkun.username || []"
+                hint="Nama yang dipakai untuk masuk."
+                persistent-hint
+              />
+            </VCol>
+          </VRow>
+          <div class="d-flex justify-end mt-4">
+            <VBtn
+              type="submit"
+              variant="tonal"
+              :loading="sedangMenyimpanAkun"
+              :disabled="sedangMenyimpanAkun"
+            >
+              Simpan Perubahan
+            </VBtn>
+          </div>
+        </VForm>
+      </VCardText>
+    </VCard>
+
     <!-- Identitas dan elemen cetakan -->
     <VCard class="mb-5">
       <VCardText>
         <VForm @submit.prevent="simpan">
-          <h2 class="text-base font-weight-bold mb-4">Identitas sekolah</h2>
+          <h2 class="text-base font-weight-bold mb-1">Identitas sekolah</h2>
+          <p class="text-body-2 text-medium-emphasis mb-4">
+            Isian ini muncul pada kop surat, SPPD, dan laporan.
+          </p>
           <VRow>
             <VCol
               v-for="field in fieldTeks"
@@ -224,7 +303,10 @@ onMounted(async () => {
             </VCol>
           </VRow>
 
-          <h2 class="text-base font-weight-bold mt-6 mb-3">Elemen tambahan cetakan</h2>
+          <h2 class="text-base font-weight-bold mt-6 mb-1">Yang ditampilkan di dokumen</h2>
+          <p class="text-body-2 text-medium-emphasis mb-3">
+            Centang hanya bila dinas Anda mewajibkannya. Yang tidak dicentang tetap disediakan untuk diisi tangan.
+          </p>
           <VRow>
             <VCol
               v-for="opsi in pilihanTampilan"
@@ -245,7 +327,7 @@ onMounted(async () => {
               :loading="sedangMenyimpan"
               :disabled="sedangMenyimpan"
             >
-              Simpan Pengaturan
+              Simpan data sekolah
             </VBtn>
           </div>
         </VForm>
@@ -306,7 +388,10 @@ onMounted(async () => {
       >
         <VCard>
           <VCardText>
-            <h2 class="text-base font-weight-bold mb-4">Ganti kata sandi</h2>
+            <h2 class="text-base font-weight-bold mb-1">Kata sandi</h2>
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              Pakai minimal 8 karakter. Ketik kata sandi yang baru dua kali agar tidak salah ketik.
+            </p>
             <VTextField
               v-model="sandi.password_lama"
               label="Kata sandi lama"
@@ -323,7 +408,7 @@ onMounted(async () => {
             />
             <VTextField
               v-model="sandi.password_confirmation"
-              label="Ulangi kata sandi baru"
+              label="Ketik ulang kata sandi baru"
               type="password"
               class="mb-3"
             />
@@ -331,7 +416,7 @@ onMounted(async () => {
               variant="tonal"
               @click="simpanSandi"
             >
-              Ubah Kata Sandi
+              Simpan kata sandi
             </VBtn>
           </VCardText>
         </VCard>
@@ -341,10 +426,10 @@ onMounted(async () => {
     <!-- Alamat API & akses LAN -->
     <VCard>
       <VCardText>
-        <h2 class="text-base font-weight-bold mb-2">Alamat API &amp; akses LAN</h2>
+        <h2 class="text-base font-weight-bold mb-2">Buka dari laptop atau HP lain</h2>
         <p class="text-body-2 text-medium-emphasis mb-4">
-          Perangkat lain di jaringan sekolah dapat membuka aplikasi lewat alamat server komputer host.
-          Hanya komputer host yang memakai aplikasi Tauri; perangkat lain cukup memakai browser.
+          Aplikasi di komputer ini juga bisa dibuka dari perangkat lain yang terhubung ke Wi-Fi/jaringan
+          sekolah yang sama. Di komputer ini tetap memakai aplikasi; di perangkat lain cukup memakai browser.
         </p>
 
         <VAlert
@@ -355,7 +440,7 @@ onMounted(async () => {
         >
           <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between gap-3">
             <div>
-              <div class="text-caption text-medium-emphasis">Alamat untuk perangkat lain (LAN)</div>
+              <div class="text-caption text-medium-emphasis">Alamat yang diketik di perangkat lain</div>
               <div class="text-subtitle-1 font-weight-bold">{{ infoServer.alamat_lan }}</div>
             </div>
             <VBtn
@@ -375,8 +460,8 @@ onMounted(async () => {
           variant="tonal"
           class="mb-4"
         >
-          Alamat LAN belum terdeteksi. Pastikan komputer terhubung ke Wi-Fi/LAN sekolah dan
-          Windows Firewall mengizinkan aplikasi ini pada <strong>jaringan privat</strong>.
+          Alamat jaringan belum ditemukan. Pastikan komputer terhubung ke Wi-Fi sekolah dan
+          izinkan aplikasi saat Windows Firewall bertanya (pilih <strong>Jaringan privat</strong>).
         </VAlert>
 
         <div
@@ -384,7 +469,7 @@ onMounted(async () => {
           class="mb-4"
         >
           <div class="text-caption text-medium-emphasis mb-1">
-            Alamat lain yang terdeteksi (pilih yang sesuai jaringan sekolah):
+            Alamat lain yang ditemukan (salin yang sesuai jaringan sekolah):
           </div>
           <div class="d-flex flex-wrap gap-2">
             <VChip
@@ -401,9 +486,9 @@ onMounted(async () => {
         </div>
 
         <ol class="text-body-2 text-medium-emphasis ps-5 mb-4">
-          <li>Buka aplikasi ini di komputer host.</li>
-          <li>Saat Windows Firewall bertanya, centang <strong>Jaringan privat</strong> lalu Izinkan.</li>
-          <li>Di perangkat lain, buka browser dan ketik alamat LAN di atas.</li>
+          <li>Biarkan aplikasi ini tetap terbuka di komputer utama.</li>
+          <li>Saat Windows Firewall bertanya, pilih <strong>Jaringan privat</strong> lalu klik Izinkan.</li>
+          <li>Di laptop/HP lain, buka browser lalu ketik alamat di atas.</li>
         </ol>
 
         <VAlert
@@ -419,7 +504,7 @@ onMounted(async () => {
         <div class="d-flex flex-wrap gap-2">
           <VTextField
             v-model="alamatApi"
-            label="Alamat API"
+            label="Alamat untuk membuka aplikasi"
             placeholder="/api atau http://192.168.1.10:8000/api"
             class="flex-grow-1"
             style="max-width: 420px;"
@@ -429,11 +514,11 @@ onMounted(async () => {
             class="align-self-start mt-1"
             @click="simpanAlamat"
           >
-            Simpan Alamat API
+            Simpan alamat
           </VBtn>
         </div>
         <p class="text-caption text-medium-emphasis mt-3 mb-0">
-          Catatan firewall: {{ infoServer?.catatan_firewall || 'Pilih jaringan privat saat dialog Windows Firewall muncul.' }}
+          Bila firewall menolak: {{ infoServer?.catatan_firewall || 'pilih Jaringan privat saat pertanyaan Windows Firewall muncul.' }}
         </p>
       </VCardText>
     </VCard>

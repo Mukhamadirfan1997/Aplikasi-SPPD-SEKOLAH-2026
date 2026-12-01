@@ -61,19 +61,19 @@ const fieldSekolah = [
   { key: 'kecamatan', label: 'Kecamatan' },
   { key: 'kabupaten', label: 'Kabupaten' },
   { key: 'kota_penandatanganan', label: 'Kota penandatanganan' },
-  { key: 'tempat_dikeluarkan', label: 'Tempat dikeluarkan SPPD' },
+  { key: 'tempat_dikeluarkan', label: 'Tempat SPPD dikeluarkan' },
   { key: 'kepala_sekolah_nama', label: 'Nama kepala sekolah', wajib: true },
   { key: 'kepala_sekolah_nip', label: 'NIP kepala sekolah' },
   { key: 'bendahara_nama', label: 'Nama bendahara' },
   { key: 'bendahara_nip', label: 'NIP bendahara' },
   { key: 'tembusan_default', label: 'Tembusan', area: true },
-  { key: 'teks_perhatian_sppd', label: 'Teks PERHATIAN SPPD', area: true },
+  { key: 'teks_perhatian_sppd', label: 'Catatan perhatian di SPPD', area: true },
 ]
 
-const judul = computed(() => (mode.value === 'daftar' ? 'Pendaftaran Awal Aplikasi' : 'Masuk ke Aplikasi SPPD'))
+const judul = computed(() => (mode.value === 'daftar' ? 'Buat akun pertama' : 'Masuk ke Aplikasi SPPD'))
 const subJudul = computed(() => (mode.value === 'daftar'
-  ? 'Isi akun dan data sekolah sekali saja. Akun aplikasi bersifat tunggal.'
-  : 'Masukkan nama pengguna dan kata sandi yang sudah terdaftar.'))
+  ? 'Isi data akun dan sekolah sekali saja. Setelah itu, cukup masuk dengan akun ini.'
+  : 'Ketik nama pengguna dan kata sandi Anda untuk mulai.'))
 
 function pesanField(kunci) {
   return kesalahan.value[kunci]?.[0] || ''
@@ -113,7 +113,7 @@ async function periksaStatus() {
   } catch (gagal) {
     if (gagal.status === 0) {
       serverTidakTersedia.value = true
-      pesanError.value = 'Server belum tersedia. Periksa alamat API lalu coba lagi.'
+      pesanError.value = 'Aplikasi belum siap. Periksa alamat lalu coba lagi.'
     } else {
       pesanError.value = gagal.pesan || 'Gagal memeriksa status pendaftaran.'
     }
@@ -191,17 +191,18 @@ onMounted(periksaStatus)
           <!---panel koneksi: muncul bila alamat API belum dapat dijangkau.-->
           <template v-else-if="serverTidakTersedia">
             <VDivider class="mb-6" />
-            <h2 class="text-subtitle-1 font-weight-bold mb-2">Koneksi ke server belum tersedia</h2>
+            <h2 class="text-subtitle-1 font-weight-bold mb-2">Aplikasi belum dapat dihubungi</h2>
             <p class="text-body-2 text-medium-emphasis mb-4">
-              Pastikan server aplikasi sudah berjalan. Pada aplikasi Tauri, alamat API juga bisa diubah
-              ke alamat komputer host, misalnya <code>http://192.168.1.10:8000/api</code>.
+              Pastikan aplikasi di komputer utama sudah terbuka. Bila dijalankan dari aplikasi desktop,
+              alamatnya bisa diarahkan ke komputer utama, misalnya
+              <code>http://192.168.1.10:8000/api</code>.
             </p>
             <VTextField
               v-model="alamatApi"
               label="Alamat API"
               placeholder="/api"
               prepend-inner-icon="bx-link"
-              hint="Contoh: /api untuk browser, http://IP-HOST:8000/api untuk Tauri"
+              hint="Browser: /api. Aplikasi desktop: http://alamat-komputer:8000/api"
               persistent-hint
             />
             <VBtn
@@ -231,8 +232,8 @@ onMounted(periksaStatus)
               class="mb-5"
             >
               <strong>Daftarkan akun sekarang di komputer ini.</strong>
-              Selama akun pertama belum dibuat, siapa pun yang terhubung ke jaringan sekolah dapat
-              membuka halaman ini dan membuat akun. Setelah akun jadi, pendaftaran otomatis ditutup.
+              Segera buat akun. Sebelum akun pertama ada, siapa pun di jaringan sekolah yang membuka
+              halaman ini dapat membuat akun. Setelah itu, formulir ini ditutup otomatis.
             </VAlert>
 
             <template v-if="mode === 'masuk'">
@@ -267,12 +268,12 @@ onMounted(periksaStatus)
                 Masuk
               </VBtn>
               <p class="text-caption text-medium-emphasis text-center mt-6 mb-0">
-                Akun aplikasi bersifat tunggal dan dibuat saat pendaftaran awal.
+                Aplikasi ini memakai satu akun. Nama dan nama pengguna bisa diubah nanti di Pengaturan.
               </p>
             </template>
 
             <template v-else>
-              <h2 class="judul-bagian text-subtitle-1 font-weight-semibold mb-4">1. Akun aplikasi</h2>
+              <h2 class="judul-bagian text-subtitle-1 font-weight-semibold mb-4">1. Data akun</h2>
               <VRow>
                 <VCol
                   v-for="field in fieldAkun"
@@ -320,7 +321,7 @@ onMounted(periksaStatus)
               </VRow>
 
               <p class="text-caption text-medium-emphasis mt-4 mb-0">
-                Logo dan stempel dapat dilengkapi kemudian di halaman Pengaturan Sekolah.
+                Logo dan stempel dapat dilengkapi kemudian di halaman Pengaturan.
               </p>
 
               <VBtn
