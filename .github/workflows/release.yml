@@ -23,7 +23,7 @@ jobs:
       - name: Pasang Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Pasang Rust
         uses: dtolnay/rust-toolchain@stable
@@ -37,6 +37,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
+          extensions: fileinfo, gd, mbstring, pdo_sqlite, sqlite3, simplexml, xml, xmlreader, xmlwriter, zip
           tools: composer:v2
 
       - name: Pasang dependensi frontend
