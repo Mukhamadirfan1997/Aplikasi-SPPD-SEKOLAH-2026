@@ -111,6 +111,17 @@ Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $LaravelDir ".env")
 Get-ChildItem -Path (Join-Path $LaravelDir "database") -Filter "*.sqlite" -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem -Path (Join-Path $LaravelDir "bootstrap\cache") -Filter "*.php" -ErrorAction SilentlyContinue | Remove-Item -Force
 
+# Catat daftar aset frontend versi ini. Saat pembaruan, NSIS menimpa berkas
+# yang sama tetapi tidak menghapus aset bernama hash dari versi lama. Aplikasi
+# memakai daftar ini saat start untuk membuang berkas lama yang tidak terpakai.
+$AsetDir = Join-Path $LaravelDir "public\app\assets"
+$ManifestAset = Join-Path $LaravelDir "public\app\manifest-aset.json"
+if (Test-Path $AsetDir) {
+    $DaftarAset = @(Get-ChildItem $AsetDir -File | ForEach-Object { $_.Name })
+    $DaftarAset | ConvertTo-Json -Compress | Set-Content -Path $ManifestAset -Encoding UTF8
+    Write-Host "Aset frontend tercatat: $($DaftarAset.Count) berkas" -ForegroundColor DarkGray
+}
+
 # mPDF memakai font Times untuk tubuh surat, tetapi tetap memerlukan font
 # DejaVu sebagai cadangan simbol. Salin hanya berkas itu, bukan seluruh
 # ttfonts (~87 MiB berisi font bahasa lain yang tidak dipakai aplikasi).

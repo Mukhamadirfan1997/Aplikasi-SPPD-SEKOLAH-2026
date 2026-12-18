@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import http, { ambilUrlApi, aturUrlApi } from '@/services/api'
 import { auth, gantiPassword, perbaruiAkun } from '@/stores/auth'
 import { muatSekolah, sekolah, simpanSekolah, urlGambar } from '@/stores/sekolah'
+import { pasangPembaruan, periksaPembaruan, versiTerpasang } from '@/utils/pembaruan'
+import { adalahTauri } from '@/utils/tauri'
 
 const form = reactive({
   nama_pemda: '',
@@ -40,6 +42,16 @@ const kesalahanSandi = ref({})
 const sedangMenyimpanAkun = ref(false)
 const infoServer = ref(null)
 const pesanSalin = ref('')
+
+// Pembaruan aplikasi desktop (GitHub Releases lewat plugin updater).
+const aplikasiDesktop = adalahTauri()
+const versiAplikasi = ref('')
+const infoPembaruan = ref(null)
+const sedangCekPembaruan = ref(false)
+const sedangPerbarui = ref(false)
+const progresPembaruan = ref(null)
+const pesanPembaruan = ref('')
+const galatPembaruan = ref('')
 
 // Alamat LAN tambahan saat komputer punya lebih dari satu adapter jaringan.
 const alamatLain = computed(() =>
@@ -163,6 +175,42 @@ function simpanAlamat() {
   pesanBerhasil.value = 'Alamat disimpan. Tutup dan buka kembali aplikasi agar berlaku.'
 }
 
+async function cekPembaruan() {
+  sedangCekPembaruan.value = true
+  pesanPembaruan.value = ''
+  galatPembaruan.value = ''
+  infoPembaruan.value = null
+  progresPembaruan.value = null
+  try {
+    infoPembaruan.value = await periksaPembaruan()
+    pesanPembaruan.value = infoPembaruan.value.pesan || ''
+  } catch (gagal) {
+    galatPembaruan.value = gagal?.message || 'Pembaruan tidak dapat diperiksa.'
+  } finally {
+    sedangCekPembaruan.value = false
+  }
+}
+
+async function perbarui() {
+  if (!infoPembaruan.value?.tersedia)
+    return
+
+  sedangPerbarui.value = true
+  pesanPembaruan.value = ''
+  galatPembaruan.value = ''
+  progresPembaruan.value = null
+  try {
+    await pasangPembaruan(infoPembaruan.value.pembaruan, (progres) => {
+      progresPembaruan.value = progres
+    })
+    pesanPembaruan.value = 'Pembaruan terpasang. Aplikasi akan dibuka kembali.'
+  } catch (gagal) {
+    galatPembaruan.value = gagal?.message || 'Pembaruan gagal dipasang.'
+  } finally {
+    sedangPerbarui.value = false
+  }
+}
+
 async function salinAlamat(teks) {
   if (!teks) return
   try {
@@ -176,6 +224,7 @@ async function salinAlamat(teks) {
 
 onMounted(async () => {
   isiAkun()
+  versiAplikasi.value = await versiTerpasang()
 
   try {
     isiForm(await muatSekolah())
@@ -268,6 +317,86 @@ onMounted(async () => {
             </VBtn>
           </div>
         </VForm>
+      </VCardText>
+    </VCard>
+
+    <!-- Pembaruan aplikasi -->
+    <VCard class="mb-5">
+      <VCardText>
+        <h2 class="text-base font-weight-bold mb-1">Pembaruan aplikasi</h2>
+        <p class="text-body-2 text-medium-emphasis mb-4">
+          Versi terpasang: <strong>{{ versiAplikasi }}</strong>. Periksa rilis terbaru lalu pasang bila tersedia.
+        </p>
+
+        <template v-if="aplikasiDesktop">
+          <VAlert
+            v-if="infoPembaruan?.tersedia"
+            type="info"
+            variant="tonal"
+            class="mb-4"
+          >
+            <div class="font-weight-medium mb-1">Versi {{ infoPembaruan.versi }} tersedia</div>
+            <div
+              v-if="infoPembaruan.catatan"
+              class="text-body-2"
+            >
+              {{ infoPembaruan.catatan }}
+            </div>
+          </VAlert>
+
+          <VAlert
+            v-if="pesanPembaruan"
+            type="success"
+            variant="tonal"
+            prepend-icon="bx-check-circle"
+            class="mb-4"
+          >
+            {{ pesanPembaruan }}
+          </VAlert>
+          <VAlert
+            v-if="galatPembaruan"
+            type="error"
+            variant="tonal"
+            prepend-icon="bx-error-circle"
+            class="mb-4"
+          >
+            {{ galatPembaruan }}
+          </VAlert>
+
+          <VProgressLinear
+            v-if="sedangPerbarui && progresPembaruan"
+            :model-value="progresPembaruan.persentase"
+            color="primary"
+            height="8"
+            class="mb-3"
+          />
+          <p
+            v-if="progresPembaruan"
+            class="text-caption text-medium-emphasis mb-3"
+          >
+            {{ progresPembaruan.pesan }}
+          </p>
+
+          <VBtn
+            variant="tonal"
+            :loading="sedangCekPembaruan || sedangPerbarui"
+            :disabled="sedangCekPembaruan || sedangPerbarui"
+            @click="infoPembaruan?.tersedia ? perbarui() : cekPembaruan()"
+          >
+            {{ sedangPerbarui ? 'Memasang...' : (infoPembaruan?.tersedia ? 'Perbarui sekarang' : 'Periksa pembaruan') }}
+          </VBtn>
+          <p class="text-caption text-medium-emphasis mt-3 mb-0">
+            Sebelum memasang, aplikasi membuat cadangan data secara otomatis. Jangan matikan komputer saat proses berjalan.
+          </p>
+        </template>
+
+        <VAlert
+          v-else
+          type="info"
+          variant="tonal"
+        >
+          Pembaruan otomatis hanya tersedia saat aplikasi dibuka dari komputer utama, bukan lewat browser di perangkat lain.
+        </VAlert>
       </VCardText>
     </VCard>
 

@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -289,6 +289,41 @@ fn pilih_php_exe(resource_dir: &Path, php_dir: &Path) -> PathBuf {
     PathBuf::from("php.exe")
 }
 
+/// Buang aset frontend bernama hash dari versi lama yang ditinggalkan pemasang.
+/// Daftar aset yang berlaku ditulis siapkan-sidecar.ps1 ke manifest-aset.json.
+fn bersihkan_aset_lama(state: &AppState) {
+    let manifest = state
+        .laravel_dir
+        .join("public/app/manifest-aset.json");
+    let Ok(isi) = fs::read_to_string(&manifest) else {
+        return;
+    };
+    let Ok(daftar) = serde_json::from_str::<Vec<String>>(&isi) else {
+        return;
+    };
+
+    let aktif: HashSet<String> = daftar.into_iter().collect();
+    let folder = state.laravel_dir.join("public/app/assets");
+    let Ok(entri) = fs::read_dir(&folder) else {
+        return;
+    };
+
+    let mut dibuang = 0;
+    for berkas in entri.flatten() {
+        let nama = berkas.file_name().to_string_lossy().into_owned();
+        if berkas.path().is_file()
+            && !aktif.contains(&nama)
+            && fs::remove_file(berkas.path()).is_ok()
+        {
+            dibuang += 1;
+        }
+    }
+
+    if dibuang > 0 {
+        catat_log(&state.data_dir, &format!("ASET_LAMA_DIBUANG={}", dibuang));
+    }
+}
+
 /// Jalankan PHP built-in server (satu proses) setelah menyiapkan data & migrasi.
 fn jalankan_server(app: &tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -316,6 +351,8 @@ fn jalankan_server(app: &tauri::AppHandle) -> Result<(), String> {
     if perlu_migrasi(&state) {
         jalankan_migrasi(&state, &env)?;
     }
+
+    bersihkan_aset_lama(&state);
 
     {
         let mut status = state.status.lock().unwrap();

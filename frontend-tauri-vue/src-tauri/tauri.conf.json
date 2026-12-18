@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SPPD Sekolah",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "id.sch.sppd.sekolah",
   "build": {
     "beforeBuildCommand": "npm run build && powershell -ExecutionPolicy Bypass -File src-tauri/siapkan-sidecar.ps1 -LewatiUnduh",
@@ -28,6 +28,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
     "category": "Productivity",
     "shortDescription": "Surat Tugas, SPPD, dan Laporan Perjalanan Dinas Sekolah",
     "longDescription": "Aplikasi SPPD Sekolah untuk membuat Surat Tugas, SPPD, dan Laporan Perjalanan Dinas, mencetak di kertas F4, serta mengekspor PDF dan Word. Data tersimpan lokal di komputer host dan dapat diakses perangkat lain di jaringan sekolah.",
@@ -54,6 +55,15 @@
   "plugins": {
     "shell": {
       "open": false
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY4REMzN0JEMTdEOEZDMkQKUldRdC9OZ1h2VGZjYURDUXgzanV5eG9rTGl6RWMxWmZXTitYQ2RmaGFpYWhNanZsRDQwbm9UVVcK",
+      "endpoints": [
+        "https://github.com/Mukhamadirfan1997/Aplikasi-SPPD-SEKOLAH-2026/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

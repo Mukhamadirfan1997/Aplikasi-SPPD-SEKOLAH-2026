@@ -1,0 +1,68 @@
+name: Rilis SPPD Sekolah
+
+# Dipicu oleh tag v1.1.0, v1.2.0, dan seterusnya.
+# GitHub Secrets yang wajib diisi:
+#   TAURI_SIGNING_PRIVATE_KEY -> isi C:\Users\yudhi\.tauri\sppd-sekolah.key
+# Kunci privat JANGAN pernah dimasukkan ke dalam repo.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  rilis-windows:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pasang Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: frontend-tauri-vue/src-tauri
+
+      - name: Pasang PHP dan Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer:v2
+
+      - name: Pasang dependensi frontend
+        working-directory: frontend-tauri-vue
+        run: npm ci
+
+      - name: Pasang dependensi Laravel
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      # beforeBuildCommand memakai -LewatiUnduh, jadi zip PHP harus disiapkan
+      # lebih dulu di runner yang masih bersih.
+      - name: Siapkan PHP portable
+        working-directory: frontend-tauri-vue
+        run: npm run siapkan-sidecar
+
+      - name: Bangun dan unggah rilis
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        with:
+          projectPath: frontend-tauri-vue
+          tagName: v__VERSION__
+          releaseName: 'SPPD Sekolah v__VERSION__'
+          releaseBody: 'Buka aplikasi lalu klik Periksa pembaruan / Perbarui sekarang pada halaman Pengaturan. Data dicadangkan otomatis sebelum pemasangan.'
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true

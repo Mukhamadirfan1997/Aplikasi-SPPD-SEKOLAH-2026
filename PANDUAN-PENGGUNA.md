@@ -310,15 +310,36 @@ aplikasi. Simpan salinan di flash disk/Google Drive sekolah, jangan hanya di kom
 
 ## 12. Memasang atau memperbarui aplikasi
 
+### Cara paling mudah: tombol Perbarui di dalam aplikasi
+
+Mulai versi 1.1.0, komputer utama tidak perlu mengunduh installer manual:
+
+1. Buka aplikasi, lalu buka **Pengaturan**.
+2. Pada kartu **Pembaruan aplikasi**, klik **Periksa pembaruan**.
+3. Bila ada versi baru, klik **Perbarui sekarang**. Aplikasi membuat cadangan data otomatis lebih dulu,
+   lalu mengunduh dan memasang pembaruan.
+4. Saat pemasang berjalan, aplikasi akan ditutup dengan sendirinya. Buka kembali aplikasi setelahnya
+   dan masuk seperti biasa.
+
+Perlu koneksi internet untuk memeriksa dan mengunduh pembaruan. Bila tidak ada internet, aplikasi
+tetap bisa dipakai seperti biasa; pembaruan bisa ditunda sampai tersambung lagi. Data, logo, stempel,
+dan akun tidak berubah setelah pembaruan.
+
+### Cara manual (cadangan)
+
 1. Tutup aplikasi yang sedang berjalan.
-2. Buat cadangan data terlebih dahulu.
-3. Jalankan installer baru **`SPPD Sekolah_1.0.0_x64-setup.exe`** (atau versi yang lebih baru).
+2. Buat cadangan data terlebih dahulu lewat **Cadangan Data → Buat Cadangan**.
+3. Unduh installer terbaru dari halaman **Releases** di GitHub proyek, lalu jalankan
+   **`SPPD Sekolah_1.x.x_x64-setup.exe`**.
 4. Bila Windows menampilkan **"Windows protected your PC"**:
    - klik **More info / Informasi selengkapnya**;
    - periksa nama berkas, lalu klik **Run anyway / Tetap jalankan**.
    Peringatan ini muncul karena installer belum ditandatangani digital, bukan karena berkas rusak.
 5. Ikuti proses pemasangan. Data di `%APPDATA%\id.sch.sppd.sekolah` **tidak dihapus** oleh installer.
 6. Buka aplikasi dan masuk dengan akun yang sama.
+
+Tombol **Perbarui** hanya tampil di komputer utama. Di laptop/HP yang membuka aplikasi lewat browser,
+pembaruan tetap dilakukan di komputer utama.
 
 Jangan menghapus folder `%APPDATA%\id.sch.sppd.sekolah` kecuali benar-benar ingin memulai dari nol.
 Folder itu berisi database, logo, stempel, dan pengaturan.

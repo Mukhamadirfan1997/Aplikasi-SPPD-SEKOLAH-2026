@@ -1046,6 +1046,7 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
 | U20 | Edit nama dan nama pengguna di Pengaturan | **LULUS** | Kartu **Akun Anda** memakai endpoint baru `PUT /api/akun` (`PerbaruiAkunRequest`, `AuthController::perbaruiAkun`). Perubahan tersimpan di `users` dan langsung memperbarui `sppd_pengguna` di perangkat; kata sandi tetap memakai `POST /ganti-password`. Uji `AkunTest`: perubahan berhasil dan nama pengguna ganda ditolak dengan pesan Bahasa Indonesia. Pada instalasi akhir, token uji sementara mengubah akun menjadi `Staf Uji SPPD` / `UJI STAF SPPD`, basis data terpasang sesuai, lalu dikembalikan ke `Ops Sekolah` / `MUKHAMAD IRFAN`; token dihapus setelah uji |
 | U21 | Perapian kata-kata dan tata letak ringan | **LULUS** | Istilah teknis diganti di Masuk, Beranda, Pengaturan, Surat Tugas, SPPD, Laporan, Cadangan, dan layar penyiapan: `read-only` → `terisi otomatis`, `override` → `isian khusus/isi sendiri`, `server/host/Tauri` → `komputer utama/aplikasi`, `Alamat API & akses LAN` → `Buka dari laptop atau HP lain`. Kartu akun ditambahkan di atas data sekolah; warna tidak berubah dan tidak ada hex baru di `.vue`. `npm run build` sukses dan asetnya ikut terpasang pada installer akhir; `PANDUAN-PENGGUNA.md` diselaraskan dengan label akhir |
 | U22 | Isian tetap tampil setelah data sekolah disimpan | **LULUS** | **GAGAL-DIPERBAIKI**: `simpanSekolah()` dulu mengembalikan pembungkus `{ pesan, data }`, sedangkan `isiForm()` menyalin dari objek sekolah, sehingga semua kolom menjadi kosong setelah klik **Simpan data sekolah** walaupun API menyimpan nilai benar. Store kini mengembalikan `sekolah.data` dan halaman memakai `isiForm(sekolah.data)`. Uji CDP sebelum perbaikan: `SESUDAH nilai=""` dengan API `UJI SEKOLAH CEK 2`; sesudah perbaikan: `SESUDAH nilai="UJI SEKOLAH SETELAH PERBAIKAN"` dan API sama. Data uji dikembalikan ke `SDN TOYANING I REJOSO` |
+| U23 | Tombol Perbarui di aplikasi (versi 1.1.0) | **DITERAPKAN / BELUM DIUJI RILIS** | `tauri-plugin-updater` + izin `updater:default`, `createUpdaterArtifacts: true`, endpoint `latest.json` GitHub Releases, kartu **Pembaruan aplikasi** di Pengaturan, dan cadangan otomatis `POST /api/backup { simpan: true }` sebelum install. `cargo check`, `npm run build`, dan `php artisan test` (11 uji/106 asersi) lulus. Menunggu verifikasi `.sig` pada build rilis dan uji klik Perbarui dari 1.0.0 |
 
 **Catatan perapian UI.**
 
@@ -1100,6 +1101,66 @@ Pemeriksaan wajib sebelum installer disebarkan:
 Catatan hasil pemangkasan: ukuran terpasang turun dari **265,4 MiB** menjadi sekitar **112,8 MiB**
 (PHP 85,8 → 44,8 MiB; Laravel 174,2 → 67,7 MiB). Uji PDF pada salinan yang sudah dipangkas
 berhasil: `PDF_OK=ya BYTE=28709`.
+
+## 17. Pembaruan otomatis lewat GitHub Releases (versi 1.1.0)
+
+Tujuan: pengguna cukup klik tombol di dalam aplikasi untuk mendapat versi terbaru, termasuk ketika
+berada di versi lama dan langsung melompat ke rilis terbaru.
+
+### Alur yang dipakai
+
+1. Versi dinaikkan ke **1.1.0** di `tauri.conf.json`, `Cargo.toml`, `package.json`, dan `config/app.php`.
+2. `tauri-plugin-updater` aktif dengan izin `updater:default`; `bundle.createUpdaterArtifacts = true`
+   menghasilkan berkas `.exe.sig` yang diverifikasi sebelum pemasangan.
+3. Endpoint statis: `https://github.com/Mukhamadirfan1997/Aplikasi-SPPD-SEKOLAH-2026/releases/latest/download/latest.json`.
+4. Tombol **Periksa pembaruan** / **Perbarui sekarang** ada di `src/pages/pengaturan.vue`; logikanya di
+   `src/utils/pembaruan.js`. Di browser (akses LAN) kartu hanya memberi penjelasan.
+5. Sebelum memasang, aplikasi memanggil `POST /api/backup` dengan `{ simpan: true }`. Bila cadangan
+   gagal, pembaruan dibatalkan agar data tetap aman.
+6. `plugins.updater.windows.installMode = "passive"`. Windows menutup aplikasi otomatis saat pemasang
+   berjalan, sehingga cadangan harus diselesaikan lebih dulu.
+7. Sisa aset frontend bernama hash dari versi lama dibuang saat start memakai
+   `public/app/manifest-aset.json` yang ditulis `siapkan-sidecar.ps1`; hasilnya dicatat sebagai
+   `ASET_LAMA_DIBUANG=n` di log server.
+
+### Kunci penandatanganan (wajib)
+
+- Pasangan kunci dibuat di `C:\Users\yudhi\.tauri\sppd-sekolah.key` dan `.pub`.
+- **Private key tidak boleh masuk repo/git.** Public key ditanam di `tauri.conf.json`.
+- Sebelum rilis, isi GitHub Secret **`TAURI_SIGNING_PRIVATE_KEY`** dengan isi private key. Tanpa itu
+  workflow gagal dan `.sig` tidak dibuat.
+- Kehilangan private key berarti pengguna yang sudah terpasang tidak bisa menerima pembaruan lagi.
+  Simpan cadangan kunci di tempat aman.
+
+### Cara merilis
+
+- Tag `v1.1.0`, `v1.2.0`, dan seterusnya memicu `.github/workflows/release.yml`.
+- Workflow: `npm ci` → `npm run siapkan-sidecar` (mengunduh PHP) → `tauri-apps/tauri-action@v0`
+  dengan `includeUpdaterJson: true`, `updaterJsonPreferNsis: true`, dan `releaseDraft: false`.
+- Release **tidak boleh berstatus draft**, kalau tidak updater tidak menemukan `latest.json`.
+- `__VERSION__` diganti otomatis oleh action dari versi di `tauri.conf.json`.
+
+### Aturan saat loncat versi
+
+- Updater langsung memasang artefak terbaru; tidak perlu berurutan 1.0 → 1.1 → 1.2. `check()`
+  memakai perbandingan SemVer.
+- Risikonya ada pada data, bukan unduhan. Setiap rilis wajib memakai migrasi yang aditif dan
+  idempoten, serta menjalankan `migrate --force` saat aplikasi start.
+- Uji wajib sebelum rilis: pasang versi lama → isi data nyata → klik **Perbarui** langsung ke versi
+  terbaru → pastikan data, akun, pengaturan, cetak, PDF, dan Word tetap normal.
+- Bila pembaruan gagal di tengah, cadangan otomatis tersedia lewat halaman **Cadangan Data**.
+
+### Pemeriksaan rilis 1.1.0
+
+- [x] `cargo check` lolos.
+- [x] `npm run build` lolos.
+- [x] `php artisan test` tetap 11 uji / 106 asersi lulus.
+- [x] `TAURI_SIGNING_PRIVATE_KEY=<path> npm run tauri build` menghasilkan
+      `SPPD Sekolah_1.1.0_x64-setup.exe` (24,70 MiB) dan `.exe.sig` (444 byte). Paket: PHP 44,8 MiB,
+      Laravel+vendor 67,7 MiB; manifest berisi 58 aset frontend.
+- [ ] GitHub Secret `TAURI_SIGNING_PRIVATE_KEY` terisi; Release `v1.1.0` memuat `latest.json`,
+      installer, dan `.sig`.
+- [ ] Uji klik **Perbarui** dari 1.0.0 ke 1.1.0 pada aplikasi yang terpasang, lalu cek data utuh.
 
 ---
 
