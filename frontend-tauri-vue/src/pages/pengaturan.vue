@@ -112,8 +112,8 @@ async function simpan() {
   pesanBerhasil.value = ''
   kesalahan.value = {}
   try {
-    const data = await simpanSekolah({ ...form })
-    isiForm(data)
+    await simpanSekolah({ ...form })
+    isiForm(sekolah.data)
     pesanBerhasil.value = 'Data sekolah berhasil disimpan.'
   } catch (gagal) {
     kesalahan.value = gagal.kesalahan || {}

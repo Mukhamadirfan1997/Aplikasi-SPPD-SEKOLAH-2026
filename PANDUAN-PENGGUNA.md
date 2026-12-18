@@ -340,9 +340,10 @@ browser di jaringan yang sama.
 6. Masuk dengan akun yang sama. Beberapa perangkat boleh membuka bersamaan, tetapi sebaiknya tidak
    menyimpan data yang sama pada waktu yang persis bersamaan.
 
-Bila alamat tidak bisa dibuka: pastikan host menyala, alamat dan port benar, jaringan sama, dan
-firewall mengizinkan aplikasi. Port dapat berubah (8000 → 8001 dan seterusnya) bila 8000 sedang dipakai;
-alamat terbaru selalu tampil di Pengaturan.
+Bila alamat tidak bisa dibuka: pastikan komputer host menyala **dan aplikasinya masih terbuka**—saat
+aplikasi ditutup, server kecilnya ikut berhenti sehingga alamat LAN tidak merespons. Periksa juga alamat
+dan port, jaringan yang sama, serta izin firewall. Port dapat berubah (8000 → 8001 dan seterusnya) bila
+8000 sedang dipakai; alamat terbaru selalu tampil di Pengaturan.
 
 ---
 

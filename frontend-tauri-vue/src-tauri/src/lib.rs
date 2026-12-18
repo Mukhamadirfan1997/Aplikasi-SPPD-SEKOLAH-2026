@@ -292,6 +292,7 @@ fn pilih_php_exe(resource_dir: &Path, php_dir: &Path) -> PathBuf {
 /// Jalankan PHP built-in server (satu proses) setelah menyiapkan data & migrasi.
 fn jalankan_server(app: &tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
+    let dimulai = Instant::now();
 
     if !state.laravel_dir.join("artisan").is_file() {
         return Err(format!(
@@ -403,8 +404,14 @@ fn jalankan_server(app: &tauri::AppHandle) -> Result<(), String> {
         }
     });
 
+    catat_log(
+        &state.data_dir,
+        &format!("SIDECAR_DIHIDUPKAN_MS={}", dimulai.elapsed().as_millis()),
+    );
+
     // Perbarui status setelah server benar-benar menjawab /api/ping.
     let handle = app.clone();
+    let log_dir = state.data_dir.clone();
     std::thread::spawn(move || {
         let mulai = Instant::now();
         let mut siap = false;
@@ -414,8 +421,13 @@ fn jalankan_server(app: &tauri::AppHandle) -> Result<(), String> {
                 siap = true;
                 break;
             }
-            std::thread::sleep(Duration::from_millis(500));
+            std::thread::sleep(Duration::from_millis(200));
         }
+
+        tulis_baris(
+            &log_dir.join("logs").join("server.log"),
+            &format!("SERVER_SIAP_MS={}", mulai.elapsed().as_millis()),
+        );
 
         if let Some(state) = handle.try_state::<AppState>() {
             let mut status = state.status.lock().unwrap();
@@ -639,53 +651,44 @@ fn migrasi_terakhir(laravel: &Path) -> String {
 
 /// Hentikan proses PHP milik aplikasi ini, termasuk sisa proses yatim.
 fn matikan_server(app: &tauri::AppHandle) {
+    let dimulai = Instant::now();
     if let Some(state) = app.try_state::<AppState>() {
         if let Some(child) = state.child.lock().unwrap().take() {
             let pid = child.pid();
             let _ = child.kill();
-            // Pastikan proses benar-benar berhenti di Windows.
+            // Pengaman tambahan bila child.kill() belum sempat menghentikan PHP.
+            // Dipakai spawn (bukan output) agar menutup jendela tidak menunggu
+            // proses taskkill selesai.
             let mut perintah = StdCommand::new("taskkill");
             let _ = tanpa_jendela(&mut perintah)
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .output();
+                .spawn();
         }
         let _ = fs::remove_file(state.data_dir.join("php.pid"));
+        catat_log(
+            &state.data_dir,
+            &format!("SERVER_DIMATIKAN_MS={}", dimulai.elapsed().as_millis()),
+        );
     }
 }
 
-/// Matikan proses php.exe yatim yang memakai folder aplikasi ini.
+/// Matikan sisa proses PHP yang masih tercatat dari sesi sebelumnya.
+///
+/// Pemindaian WMI melalui PowerShell sengaja tidak dipakai lagi: kueri
+/// `Get-CimInstance Win32_Process` bisa menunda pembukaan aplikasi beberapa
+/// detik. Penutupan normal sudah menghapus `php.pid`, sehingga kondisi normal
+/// tidak memanggil perintah apa pun. Bila aplikasi sebelumnya crash, PID yang
+/// tersimpan tetap dibersihkan lewat `taskkill`.
 fn matikan_proses_yatim(state: &AppState) {
     if let Ok(pid) = fs::read_to_string(state.data_dir.join("php.pid")) {
         if let Ok(pid) = pid.trim().parse::<u32>() {
             let mut perintah = StdCommand::new("taskkill");
             let _ = tanpa_jendela(&mut perintah)
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .output();
+                .spawn();
         }
+        let _ = fs::remove_file(state.data_dir.join("php.pid"));
     }
-
-    let laravel = escape_powershell(&state.laravel_dir.to_string_lossy());
-    let data = escape_powershell(&state.data_dir.to_string_lossy());
-    let skrip = format!(
-        "$procs = Get-CimInstance Win32_Process -Filter \"Name='php.exe'\"; \
-         foreach ($p in $procs) {{ \
-           if ($p.CommandLine -and ($p.CommandLine.Contains('{laravel}') -or $p.CommandLine.Contains('{data}'))) {{ \
-             Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue \
-           }} \
-         }}"
-    );
-
-    let mut perintah = StdCommand::new("powershell");
-    let _ = tanpa_jendela(&mut perintah)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            &skrip,
-        ])
-        .output();
 }
 
 /// Cek cepat endpoint /api/ping memakai socket TCP biasa.
@@ -693,12 +696,12 @@ fn ping(port: u16) -> bool {
     let alamat = format!("127.0.0.1:{port}");
     let Ok(mut aliran) = TcpStream::connect_timeout(
         &alamat.parse().unwrap_or_else(|_| "127.0.0.1:1".parse().unwrap()),
-        Duration::from_millis(700),
+        Duration::from_millis(250),
     ) else {
         return false;
     };
 
-    let _ = aliran.set_read_timeout(Some(Duration::from_millis(1500)));
+    let _ = aliran.set_read_timeout(Some(Duration::from_millis(500)));
     let permintaan = format!("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if aliran.write_all(permintaan.as_bytes()).is_err() {
         return false;
@@ -742,8 +745,4 @@ fn jalur(path: &Path) -> String {
     };
 
     teks.replace('\\', "/")
-}
-
-fn escape_powershell(teks: &str) -> String {
-    teks.replace('\'', "''")
 }

@@ -18,11 +18,11 @@ export async function muatSekolah() {
     }
 }
 
-/** Simpan perubahan pengaturan sekolah. */
+/** Simpan perubahan pengaturan sekolah dan kembalikan data yang sudah tersimpan. */
 export async function simpanSekolah(data) {
     const respon = await http.put('/pengaturan-sekolah', data);
     sekolah.data = respon.data.data;
-    return respon.data;
+    return sekolah.data;
 }
 
 /** URL gambar yang disimpan di storage/public. */

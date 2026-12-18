@@ -1045,6 +1045,7 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
 | U19 | Posisi tanda tangan butir V dan nomor pada halaman Laporan | **LULUS** | Blok `Pejabat yang memberi perintah` pada SPPD belakang kini di tengah, baik di Blade (`blok-ttd-tengah` + `text-align: center`) maupun di Word (`EksporWord` memakai paragraf `alignment: center`). Nomor yang tampil di `DASAR SURAT DARI` berasal dari `LaporanDataTurunan`; salinan lama yang nomornya tertinggal (`400.3.5.08 /    / 101 .501/2026`) dibersihkan oleh migrasi rerunnable `2026_11_30_000006`. `php artisan test`: 11 uji, 106 asersi, semuanya lulus. Installer final 86,75 MiB dipasang `/S` (keluar 0); log server mencatat migrasi `2026_11_30_000006` DONE; verifikasi pada basis data terpasang menampilkan `NOMOR_LENGKAP=ya` dan `TTD_V_TENGAH=ya` |
 | U20 | Edit nama dan nama pengguna di Pengaturan | **LULUS** | Kartu **Akun Anda** memakai endpoint baru `PUT /api/akun` (`PerbaruiAkunRequest`, `AuthController::perbaruiAkun`). Perubahan tersimpan di `users` dan langsung memperbarui `sppd_pengguna` di perangkat; kata sandi tetap memakai `POST /ganti-password`. Uji `AkunTest`: perubahan berhasil dan nama pengguna ganda ditolak dengan pesan Bahasa Indonesia. Pada instalasi akhir, token uji sementara mengubah akun menjadi `Staf Uji SPPD` / `UJI STAF SPPD`, basis data terpasang sesuai, lalu dikembalikan ke `Ops Sekolah` / `MUKHAMAD IRFAN`; token dihapus setelah uji |
 | U21 | Perapian kata-kata dan tata letak ringan | **LULUS** | Istilah teknis diganti di Masuk, Beranda, Pengaturan, Surat Tugas, SPPD, Laporan, Cadangan, dan layar penyiapan: `read-only` → `terisi otomatis`, `override` → `isian khusus/isi sendiri`, `server/host/Tauri` → `komputer utama/aplikasi`, `Alamat API & akses LAN` → `Buka dari laptop atau HP lain`. Kartu akun ditambahkan di atas data sekolah; warna tidak berubah dan tidak ada hex baru di `.vue`. `npm run build` sukses dan asetnya ikut terpasang pada installer akhir; `PANDUAN-PENGGUNA.md` diselaraskan dengan label akhir |
+| U22 | Isian tetap tampil setelah data sekolah disimpan | **LULUS** | **GAGAL-DIPERBAIKI**: `simpanSekolah()` dulu mengembalikan pembungkus `{ pesan, data }`, sedangkan `isiForm()` menyalin dari objek sekolah, sehingga semua kolom menjadi kosong setelah klik **Simpan data sekolah** walaupun API menyimpan nilai benar. Store kini mengembalikan `sekolah.data` dan halaman memakai `isiForm(sekolah.data)`. Uji CDP sebelum perbaikan: `SESUDAH nilai=""` dengan API `UJI SEKOLAH CEK 2`; sesudah perbaikan: `SESUDAH nilai="UJI SEKOLAH SETELAH PERBAIKAN"` dan API sama. Data uji dikembalikan ke `SDN TOYANING I REJOSO` |
 
 **Catatan perapian UI.**
 
@@ -1063,6 +1064,42 @@ kartu layar hp. Palet dan logo mengikuti Bagian 9.
   dihormati. Pada instalasi lama, hapus Local Storage WebView2 di
   `%LOCALAPPDATA%\id.sch.sppd.sekolah\EBWebView\Default\Local Storage\leveldb\` selagi aplikasi
   ditutup, lalu buka kembali agar alamat diambil dari `server.json`.
+
+## 16. SOP Ukuran Installer (wajib setiap kali build rilis)
+
+Tujuan: installer tetap mudah dikirim/diunduh dan aplikasi tidak membawa berkas yang tidak dipakai.
+Sasaran: **PHP ≤ 50 MiB, Laravel + vendor ≤ 75 MiB, installer < 60 MiB**.
+
+Aturan yang sudah diotomatisasi di `frontend-tauri-vue/src-tauri/siapkan-sidecar.ps1`:
+
+1. **Bangun dari nol.** `npm run tauri build` menjalankan `npm run build` (`emptyOutDir: true`,
+   jadi tidak ada aset Vue lama) lalu skrip penyiapan. Skrip menghapus
+   `resources/laravel/` dan menyalinnya ulang dengan `robocopy`. Jangan menambah berkas manual ke
+   `resources/laravel/` atau `resources/php/`, karena akan hilang pada build berikutnya.
+2. **PHP portable dipangkas.** Folder `dev/`, pustaka `php8embed.lib`/`php8ts.lib`, data ICU, dan
+   semua `ext/php_*.dll` yang tidak diaktifkan di `php.ini` dibuang. Ekstensi intl sengaja dimatikan
+   karena aplikasi tidak memakainya. Yang wajib ada: `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`,
+   `fileinfo`, `zip`, `gd`, `curl`, dan `opcache`.
+3. **Laravel dibersihkan.** `tests/`, `storage/`, `.env`, `*.sqlite`, `*.log`, dan cache bootstrap
+   tidak ikut disalin. `vendor/laravel/pint` (alat formatting) dikecualikan.
+4. **Font mPDF dibatasi.** Seluruh `vendor/mpdf/mpdf/ttfonts/` dikecualikan, lalu hanya 21 berkas
+   `DejaVu*` (≈8,7 MiB) yang disalin kembali. mPDF memakai font Times untuk surat dan DejaVu sebagai
+   cadangan simbol. Menghapus seluruh ttfonts membuat ekspor PDF gagal, jadi jangan melakukannya.
+5. **Skrip menggagalkan build** bila Pint masuk lagi atau jumlah font mPDF melebihi 25 berkas.
+   Periksa baris `Ukuran paket: PHP … MiB, Laravel+vendor … MiB` pada keluaran skrip.
+
+Pemeriksaan wajib sebelum installer disebarkan:
+
+- [ ] `npm run tauri build` sukses dan skrip penyiapan mencetak ukuran sesuai sasaran.
+- [ ] `php artisan test` tetap lulus (11 uji).
+- [ ] Aplikasi terpasang dibuka, lalu ekspor **PDF** dan **Word** dicoba; keduanya harus berhasil.
+- [ ] Pemasangan ulang memakai `/S`; data di `%APPDATA%\id.sch.sppd.sekolah\` tidak dihapus.
+- [ ] Bila pemasangan lama sudah ada, hapus folder `laravel\public\app\assets` lama sebelum
+      mengukur ukuran akhir: NSIS menimpa berkas yang sama tetapi tidak menghapus aset hash lama.
+
+Catatan hasil pemangkasan: ukuran terpasang turun dari **265,4 MiB** menjadi sekitar **112,8 MiB**
+(PHP 85,8 → 44,8 MiB; Laravel 174,2 → 67,7 MiB). Uji PDF pada salinan yang sudah dipangkas
+berhasil: `PDF_OK=ya BYTE=28709`.
 
 ---
 

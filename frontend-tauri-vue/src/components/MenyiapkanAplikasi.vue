@@ -35,7 +35,7 @@ async function periksa() {
     alamat.value = `http://127.0.0.1:${info.port}`
     window.__SPPD_API_URL__ = `${alamat.value}/api`
 
-    for (percobaan = 1; percobaan <= 90; percobaan++) {
+    for (percobaan = 1; percobaan <= 120; percobaan++) {
       if (info.pesan)
         pesan.value = info.pesan
       else
@@ -52,25 +52,27 @@ async function periksa() {
         // Server belum menerima koneksi; ulangi.
       }
 
-      // Perbarui status dari sisi Rust bila server berhenti.
-      try {
-        const terbaru = await panggilTauri('status_server')
-        if (terbaru) {
-          info = terbaru
-          if (terbaru.port) {
-            alamat.value = `http://127.0.0.1:${terbaru.port}`
-            window.__SPPD_API_URL__ = `${alamat.value}/api`
+      // Perbarui status dari sisi Rust secara berkala, bukan pada setiap ping.
+      if (percobaan % 4 === 0) {
+        try {
+          const terbaru = await panggilTauri('status_server')
+          if (terbaru) {
+            info = terbaru
+            if (terbaru.port) {
+              alamat.value = `http://127.0.0.1:${terbaru.port}`
+              window.__SPPD_API_URL__ = `${alamat.value}/api`
+            }
           }
         }
-      }
-      catch {
-        // Abaikan; ping berikutnya tetap dicoba.
+        catch {
+          // Abaikan; ping berikutnya tetap dicoba.
+        }
       }
 
-      await tunggu(1000)
+      await tunggu(250)
     }
 
-    throw new Error('Server belum siap setelah 90 detik.')
+    throw new Error('Server belum siap setelah 30 detik.')
   }
   catch (gagal) {
     galat.value = gagal?.message || String(gagal)

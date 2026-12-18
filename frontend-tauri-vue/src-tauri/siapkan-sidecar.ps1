@@ -9,6 +9,15 @@
 #   src-tauri/resources/laravel/  salinan aplikasi Laravel (tanpa data pengguna)
 #
 # Berkas hasil siapkan TIDAK di-commit (lihat .gitignore) agar repo tetap ringan.
+#
+# SOP UKURAN INSTALER (jangan diubah sembarangan):
+#   1. Seluruh paket dibuat ulang dari nol oleh skrip ini sebelum `tauri build`.
+#   2. PHP: buang folder dev, pustaka .lib, data ICU, dan ekstensi yang tidak
+#      diaktifkan di php.ini. intl sengaja dimatikan.
+#   3. Laravel: kecualikan `pint` dan seluruh `ttfonts`, lalu salin kembali
+#      hanya font DejaVu yang dibutuhkan mPDF sebagai cadangan.
+#   4. Skrip menggagalkan build bila Pint/ttfonts besar masuk lagi. Setelah
+#      build, uji ekspor PDF sebelum installer didistribusikan.
 
 param(
     [string]$PhpVersion = "8.2.36",
@@ -47,6 +56,24 @@ if (-not (Test-Path (Join-Path $PhpDir "php.exe"))) {
 
 Copy-Item -Force (Join-Path $Tauri "php.ini") (Join-Path $PhpDir "php.ini")
 
+# Pangkas berkas pengembangan PHP. Yang dipakai sidecar hanya ekstensi yang
+# diaktifkan di php.ini; sisanya (termasuk pustaka .lib dan data ICU untuk
+# ekstensi intl yang tidak dipakai) hanya membengkakkan installer.
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $PhpDir "dev")
+Remove-Item -Force -ErrorAction SilentlyContinue `
+    (Join-Path $PhpDir "php8embed.lib"), (Join-Path $PhpDir "php8ts.lib")
+Get-ChildItem (Join-Path $PhpDir "icudt*.dll"), (Join-Path $PhpDir "icuin*.dll"), `
+    (Join-Path $PhpDir "icuuc*.dll") -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+$EkstensiDipakai = @(
+    "php_fileinfo.dll", "php_gd.dll", "php_mbstring.dll", "php_openssl.dll",
+    "php_pdo_sqlite.dll", "php_sqlite3.dll", "php_zip.dll", "php_curl.dll",
+    "php_opcache.dll"
+)
+Get-ChildItem (Join-Path $PhpDir "ext") -Filter "php_*.dll" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notin $EkstensiDipakai } |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+
 # Nama biner sidecar wajib memakai akhiran target triple (aturan Tauri v2).
 Copy-Item -Force (Join-Path $PhpDir "php.exe") (Join-Path $BinDir "php-x86_64-pc-windows-msvc.exe")
 Write-Host "PHP siap: $PhpDir"
@@ -62,7 +89,10 @@ New-Item -ItemType Directory -Force -Path $LaravelDir | Out-Null
 
 $PengecualianDir = @(
     ".git", "node_modules", "frontend-tauri-vue", "sneat-vuetify-vuejs-admin-template-free-main",
-    "storage", "tests"
+    "storage", "tests",
+    # Pint hanya alat formatting saat pengembangan. Font ttfonts mPDF yang
+    # lain tidak dipakai cetak; hanya DejaVu yang disalin kembali di bawah.
+    "pint", "ttfonts"
 )
 $PengecualianBerkas = @(".env", ".env.*", "*.sqlite", "*.log", "*.zip", "*.7z")
 
@@ -80,6 +110,29 @@ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $LaravelDir
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $LaravelDir ".env")
 Get-ChildItem -Path (Join-Path $LaravelDir "database") -Filter "*.sqlite" -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem -Path (Join-Path $LaravelDir "bootstrap\cache") -Filter "*.php" -ErrorAction SilentlyContinue | Remove-Item -Force
+
+# mPDF memakai font Times untuk tubuh surat, tetapi tetap memerlukan font
+# DejaVu sebagai cadangan simbol. Salin hanya berkas itu, bukan seluruh
+# ttfonts (~87 MiB berisi font bahasa lain yang tidak dipakai aplikasi).
+$FontAsal = Join-Path $Proyek "vendor\mpdf\mpdf\ttfonts"
+$FontTujuan = Join-Path $LaravelDir "vendor\mpdf\mpdf\ttfonts"
+if (-not (Test-Path (Join-Path $FontAsal "DejaVuSerifCondensed.ttf"))) {
+    throw "Font DejaVu mPDF tidak ditemukan di $FontAsal."
+}
+New-Item -ItemType Directory -Force -Path $FontTujuan | Out-Null
+Get-ChildItem $FontAsal -File -Filter "DejaVu*" | Copy-Item -Destination $FontTujuan -Force
+
+# Pengaman SOP ukuran: gagal lebih awal bila berkas besar masuk lagi.
+if (Test-Path (Join-Path $LaravelDir "vendor\laravel\pint")) {
+    throw "Pint masih ikut terpasang; periksa daftar /XD di skrip ini."
+}
+$jumlahFont = (Get-ChildItem $FontTujuan -File).Count
+if ($jumlahFont -gt 25) {
+    throw "Font mPDF melebihi batas SOP (${jumlahFont} berkas); seharusnya hanya DejaVu."
+}
+$MiBPhp = [math]::Round(((Get-ChildItem $PhpDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+$MiBLaravel = [math]::Round(((Get-ChildItem $LaravelDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+Write-Host "Ukuran paket: PHP $MiBPhp MiB, Laravel+vendor $MiBLaravel MiB" -ForegroundColor DarkGray
 
 Write-Host "== 3/4 Periksa ekstensi wajib ==" -ForegroundColor Cyan
 $wajib = @("php_pdo_sqlite.dll", "php_sqlite3.dll", "php_mbstring.dll", "php_openssl.dll",
