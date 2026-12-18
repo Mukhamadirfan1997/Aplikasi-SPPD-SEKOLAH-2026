@@ -118,6 +118,7 @@ pub fn run() {
             status_server,
             simpan_berkas_unduhan,
             mulai_ulang_aplikasi,
+            hentikan_sidecar,
             buka_folder_log,
             buka_pratinjau,
             buka_di_browser
@@ -689,25 +690,79 @@ fn migrasi_terakhir(laravel: &Path) -> String {
 
 /// Hentikan proses PHP milik aplikasi ini, termasuk sisa proses yatim.
 fn matikan_server(app: &tauri::AppHandle) {
+    let _ = matikan_server_inner(app, false);
+}
+
+/// `tunggu = true` dipakai sebelum pemasang menyalin berkas: `taskkill` dijalankan
+/// lewat `status()` agar proses benar-benar mati sebelum NSIS menyalin DLL.
+/// Tutup jendela memakai `spawn()` supaya aplikasi tidak menunggu.
+fn matikan_server_inner(app: &tauri::AppHandle, tunggu: bool) -> Option<u32> {
     let dimulai = Instant::now();
+    let mut pid_terkunci = None;
+
     if let Some(state) = app.try_state::<AppState>() {
         if let Some(child) = state.child.lock().unwrap().take() {
             let pid = child.pid();
+            pid_terkunci = Some(pid);
             let _ = child.kill();
-            // Pengaman tambahan bila child.kill() belum sempat menghentikan PHP.
-            // Dipakai spawn (bukan output) agar menutup jendela tidak menunggu
-            // proses taskkill selesai.
-            let mut perintah = StdCommand::new("taskkill");
-            let _ = tanpa_jendela(&mut perintah)
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .spawn();
+            hentikan_pid(pid, tunggu);
+        } else if let Ok(pid) = fs::read_to_string(state.data_dir.join("php.pid")) {
+            // Sidecar yatim dari sesi sebelumnya juga bisa mengunci DLL.
+            if let Ok(pid) = pid.trim().parse::<u32>() {
+                pid_terkunci = Some(pid);
+                hentikan_pid(pid, tunggu);
+            }
         }
+
         let _ = fs::remove_file(state.data_dir.join("php.pid"));
         catat_log(
             &state.data_dir,
             &format!("SERVER_DIMATIKAN_MS={}", dimulai.elapsed().as_millis()),
         );
     }
+
+    pid_terkunci
+}
+
+/// Pengaman tambahan bila `child.kill()` belum sempat menghentikan PHP.
+fn hentikan_pid(pid: u32, tunggu: bool) {
+    let siapkan = |perintah: &mut StdCommand| {
+        #[cfg(windows)]
+        tanpa_jendela(perintah);
+        perintah.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    };
+
+    if tunggu {
+        let mut perintah = StdCommand::new("taskkill");
+        siapkan(&mut perintah);
+        let _ = perintah.status();
+    } else {
+        let mut perintah = StdCommand::new("taskkill");
+        siapkan(&mut perintah);
+        let _ = perintah.spawn();
+    }
+}
+
+/// Hentikan sidecar PHP sebelum pemasang menyalin berkas.
+///
+/// Saat instalasi dimulai, plugin updater menutup aplikasi secara paksa sehingga
+/// `RunEvent::Exit` tidak sempat berjalan. PHP yang masih hidup mengunci DLL di
+/// folder `php` dan NSIS lalu gagal dengan "Tidak bisa menulis pada berkas".
+/// Frontend memanggil perintah ini sesudah unduhan selesai, tepat sebelum
+/// `Update::install()`.
+#[tauri::command]
+fn hentikan_sidecar(app: tauri::AppHandle) -> Result<(), String> {
+    let dimulai = Instant::now();
+    let _ = matikan_server_inner(&app, true);
+    // Beri Windows waktu melepas handle DLL sebelum installer menimpa berkas.
+    std::thread::sleep(Duration::from_millis(300));
+    if let Some(state) = app.try_state::<AppState>() {
+        catat_log(
+            &state.data_dir,
+            &format!("SIDECAR_DIHENTIKAN_MS={}", dimulai.elapsed().as_millis()),
+        );
+    }
+    Ok(())
 }
 
 /// Matikan sisa proses PHP yang masih tercatat dari sesi sebelumnya.

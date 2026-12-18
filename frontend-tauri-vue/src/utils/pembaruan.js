@@ -6,7 +6,7 @@
  * utama, bukan pada perangkat yang membuka lewat browser.
  */
 import http from '@/services/api'
-import { adalahTauri } from './tauri'
+import { adalahTauri, panggilTauri } from './tauri'
 
 const VERSI_PENGEMBANGAN = '1.1.0'
 
@@ -17,6 +17,7 @@ export async function versiTerpasang() {
 
   try {
     const { getVersion } = await import('@tauri-apps/api/app')
+
     return await getVersion()
   }
   catch {
@@ -67,7 +68,8 @@ export async function periksaPembaruan() {
 /**
  * Cadangkan data dulu, lalu unduh dan pasang pembaruan. Di Windows aplikasi
  * ditutup otomatis oleh installer sebelum pemasangan, jadi cadangan harus
- * selesai lebih dulu.
+ * selesai lebih dulu. Sidecar dihentikan setelah unduhan, tepat sebelum
+ * pemasangan, agar DLL PHP tidak terkunci saat NSIS menimpa berkas.
  */
 export async function pasangPembaruan(pembaruan, padaProgres = () => {}) {
   padaProgres({ tahap: 'cadangan', persentase: 0, pesan: 'Membuat cadangan data...' })
@@ -75,6 +77,7 @@ export async function pasangPembaruan(pembaruan, padaProgres = () => {}) {
   try {
     const respon = await http.post('/backup', { simpan: true })
     const nama = respon.data?.data?.nama || 'cadangan otomatis'
+
     padaProgres({ tahap: 'cadangan', persentase: 0, pesan: `Cadangan dibuat: ${nama}` })
   }
   catch (galat) {
@@ -87,20 +90,39 @@ export async function pasangPembaruan(pembaruan, padaProgres = () => {}) {
   let diunduh = 0
 
   try {
-    await pembaruan.downloadAndInstall((peristiwa) => {
+    await pembaruan.download(peristiwa => {
       if (peristiwa.event === 'Started') {
         total = peristiwa.data.contentLength || 0
         padaProgres({ tahap: 'unduh', persentase: 0, pesan: 'Mengunduh pembaruan...' })
       }
       else if (peristiwa.event === 'Progress') {
         diunduh += peristiwa.data.chunkLength || 0
+
         const persentase = total > 0 ? Math.min(100, Math.round((diunduh / total) * 100)) : 0
+
         padaProgres({ tahap: 'unduh', persentase, pesan: `Mengunduh pembaruan ${persentase}%` })
       }
       else if (peristiwa.event === 'Finished') {
-        padaProgres({ tahap: 'pasang', persentase: 100, pesan: 'Memasang pembaruan...' })
+        padaProgres({ tahap: 'unduh', persentase: 100, pesan: 'Unduhan selesai. Menyiapkan pemasangan...' })
       }
     })
+  }
+  catch (galat) {
+    throw new Error(`Unduhan pembaruan gagal. ${galat?.message || String(galat)}`)
+  }
+
+  padaProgres({ tahap: 'pasang', persentase: 100, pesan: 'Memasang pembaruan...' })
+
+  try {
+    await panggilTauri('hentikan_sidecar')
+  }
+  catch (galat) {
+    // Versi lama mungkin belum punya perintah ini; pemasangan tetap dicoba.
+    console.warn('Sidecar gagal dihentikan sebelum pemasangan:', galat)
+  }
+
+  try {
+    await pembaruan.install()
   }
   catch (galat) {
     throw new Error(`Pembaruan gagal dipasang. ${galat?.message || String(galat)}`)
@@ -108,6 +130,7 @@ export async function pasangPembaruan(pembaruan, padaProgres = () => {}) {
 
   try {
     const { relaunch } = await import('@tauri-apps/plugin-process')
+
     await relaunch()
   }
   catch {
