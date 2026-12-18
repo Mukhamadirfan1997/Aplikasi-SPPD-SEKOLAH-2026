@@ -60,6 +60,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           projectPath: frontend-tauri-vue
+          # frontend-tauri-vue punya pnpm-lock.yaml lama; paksa npm supaya
+          # action tidak memanggil pnpm yang tidak terpasang di runner.
+          tauriScript: npm run tauri
           tagName: v__VERSION__
           releaseName: 'SPPD Sekolah v__VERSION__'
           releaseBody: 'Buka aplikasi lalu klik Periksa pembaruan / Perbarui sekarang pada halaman Pengaturan. Data dicadangkan otomatis sebelum pemasangan.'
