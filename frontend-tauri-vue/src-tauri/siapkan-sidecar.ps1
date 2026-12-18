@@ -48,7 +48,11 @@ if (-not (Test-Path (Join-Path $PhpDir "php.exe"))) {
     if (-not (Test-Path $ZipPhp)) { throw "Berkas $ZipPhp tidak ditemukan." }
 
     Write-Host "Mengekstrak PHP ..."
-    Expand-Archive -Path $ZipPhp -DestinationPath $PhpDir -Force
+    # Windows PowerShell 5.1 tidak punya ExtractToDirectory(source, tujuan, timpa),
+    # jadi folder dikosongkan dulu dan Expand-Archive dipanggil tanpa -Force.
+    Get-ChildItem -Force $PhpDir -ErrorAction SilentlyContinue |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    Expand-Archive -Path $ZipPhp -DestinationPath $PhpDir
 
     # Bersihkan berkas pengembangan yang tidak diperlukan.
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $PhpDir "phpdbg.exe")
