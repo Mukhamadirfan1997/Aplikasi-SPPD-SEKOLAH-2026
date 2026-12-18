@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, markRaw, onMounted, reactive, ref } from 'vue'
 import http, { ambilUrlApi, aturUrlApi } from '@/services/api'
 import { auth, gantiPassword, perbaruiAkun } from '@/stores/auth'
 import { muatSekolah, sekolah, simpanSekolah, urlGambar } from '@/stores/sekolah'
@@ -182,7 +182,9 @@ async function cekPembaruan() {
   infoPembaruan.value = null
   progresPembaruan.value = null
   try {
-    infoPembaruan.value = await periksaPembaruan()
+    // Objek Update memakai WeakMap privat (Resource.rid). Vue tidak boleh
+    // membungkusnya dengan Proxy, atau this.rid akan gagal saat instalasi.
+    infoPembaruan.value = markRaw(await periksaPembaruan())
     pesanPembaruan.value = infoPembaruan.value.pesan || ''
   } catch (gagal) {
     galatPembaruan.value = gagal?.message || 'Pembaruan tidak dapat diperiksa.'
