@@ -48,11 +48,13 @@ if (-not (Test-Path (Join-Path $PhpDir "php.exe"))) {
     if (-not (Test-Path $ZipPhp)) { throw "Berkas $ZipPhp tidak ditemukan." }
 
     Write-Host "Mengekstrak PHP ..."
-    # Windows PowerShell 5.1 tidak punya ExtractToDirectory(source, tujuan, timpa),
-    # jadi folder dikosongkan dulu dan Expand-Archive dipanggil tanpa -Force.
+    # Expand-Archive pada Windows PowerShell 5.1 memanggil overload
+    # ExtractToDirectory 3 argumen yang tidak tersedia. tar.exe bawaan Windows
+    # bisa membaca zip dan bekerja di PowerShell 5.1 maupun 7.
     Get-ChildItem -Force $PhpDir -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-    Expand-Archive -Path $ZipPhp -DestinationPath $PhpDir
+    tar.exe -xf $ZipPhp -C $PhpDir
+    if ($LASTEXITCODE -ne 0) { throw "Ekstraksi PHP gagal dari $ZipPhp." }
 
     # Bersihkan berkas pengembangan yang tidak diperlukan.
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $PhpDir "phpdbg.exe")
